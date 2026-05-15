@@ -3,13 +3,13 @@
   <div class="panel-head">
     <div class="panel-icon">💶</div>
     <div>
-      <h2>Importi da Pagare</h2>
-      <p>Inserisci manualmente o carica un CSV con le colonne: MATR · RAGIONE_SOCIALE · IMPORTO</p>
+      <h2 id="step3-title">Importi da Pagare</h2>
+      <p id="step3-desc">Inserisci manualmente o carica un CSV con le colonne: MATR · RAGIONE_SOCIALE · IMPORTO</p>
     </div>
   </div>
   <div class="panel-body">
 
-    <!-- SELEZIONE GRUPPI -->
+    <!-- SELEZIONE GRUPPI (solo STIP) -->
     <div class="gruppi-section" id="gruppi-section" style="display:none">
       <h3>📋 Gruppi da includere nel pagamento</h3>
       <div class="gruppi-grid" id="gruppi-grid">
@@ -40,17 +40,18 @@
             <tr>
               <th style="width:36px"></th>
               <th style="width:80px">MATR.</th>
-              <th>RAGIONE SOCIALE</th>
+              <th id="th-nome-label">RAGIONE SOCIALE</th>
               <th style="width:210px">IBAN</th>
               <th style="width:130px">IMPORTO (€)</th>
+              <th class="th-causale" style="display:none;min-width:200px">CAUSALE</th>
               <th style="width:36px"></th>
             </tr>
           </thead>
           <tbody id="importi-tbody"></tbody>
         </table>
       </div>
-      <button class="btn-add-row" onclick="aggiungiRiga()">+ Aggiungi dipendente</button>
-      <p class="hint" style="margin-top:10px">
+      <button class="btn-add-row" id="btn-add-row" onclick="aggiungiRiga()">+ Aggiungi riga</button>
+      <p class="hint" style="margin-top:10px" id="hint-matr">
         MATR deve corrispondere esattamente alla matricola in anagrafica database.
         RAGIONE_SOCIALE è opzionale — se vuoto usa il nome dall'anagrafica.
       </p>
@@ -71,10 +72,13 @@
       </div>
       <div style="margin-top:14px">
         <p style="font-size:12px;color:var(--muted);margin-bottom:6px">Formato CSV atteso:</p>
-        <pre class="csv-example">MATR,RAGIONE_SOCIALE,IMPORTO
+        <pre class="csv-example" id="csv-format-stip">MATR,RAGIONE_SOCIALE,IMPORTO
 1,ROSSI MARIO,2500.00
 2,BIANCHI LAURA,1800.50
 3,VERDI GIUSEPPE,3200.00</pre>
+        <pre class="csv-example" id="csv-format-boni" style="display:none">MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE
+F001,FORNITORE SRL,1200.00,Fattura n. 123/2026
+F002,SERVIZI SNC,850.50,Fattura n. 124/2026</pre>
       </div>
     </div>
 

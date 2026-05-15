@@ -14,11 +14,16 @@ declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 requireLogin();
 
-// ── Conta i dipendenti in anagrafica (usato per Step 2) ──────────
+// ── Conta dipendenti e fornitori (usati per Step 2) ──────────────
 $nDipendenti = 0;
+$nFornitori  = 0;
 try {
     $nDipendenti = (int)getDb()->query("SELECT COUNT(*) FROM dipendenti")->fetchColumn();
-} catch (Throwable) { /* DB non ancora inizializzato */ }
+} catch (Throwable) {}
+try {
+    migraFornitori(getDb());
+    $nFornitori = (int)getDb()->query("SELECT COUNT(*) FROM fornitori")->fetchColumn();
+} catch (Throwable) {}
 
 $userEmail = $_SESSION['user_email'] ?? 'Utente';
 ?>
@@ -46,7 +51,8 @@ $userEmail = $_SESSION['user_email'] ?? 'Utente';
   <div class="topbar-divider"></div>
   <span class="topbar-title">SEPA CBI Generator</span>
   <nav class="topbar-nav">
-    <a href="anagrafica.php">👥 Anagrafica</a>
+    <a href="anagrafica.php">👥 Dipendenti</a>
+    <a href="anagrafica_fornitori.php">🏢 Fornitori</a>
     <?php if (isAdmin()): ?>
     <a href="utenti.php">🔐 Utenti</a>
     <?php endif; ?>

@@ -32,7 +32,7 @@
         <span id="sum-causale">—</span>
       </div>
       <div class="summary-item">
-        <label>Dipendenti da pagare</label>
+        <label id="sum-n-label">Dipendenti da pagare</label>
         <span id="sum-n">—</span>
       </div>
       <div class="summary-item">
@@ -70,6 +70,7 @@
               <th>RAGIONE SOCIALE</th>
               <th style="width:210px">IBAN</th>
               <th style="width:140px;text-align:right">IMPORTO (€)</th>
+              <th class="riep-th-causale" style="display:none">CAUSALE</th>
             </tr>
           </thead>
           <tbody id="riep-tbody"></tbody>

@@ -215,9 +215,11 @@ $gruppi    = array_values(array_filter(
 ));
 
 // Modalità: "singolo" = un XML, "multiplo" = un XML per gruppo in ZIP
-// Mode: "singolo" = one XML, "multiplo" = one XML per group in ZIP
 $modalita = in_array($_POST['modalita'] ?? '', ['singolo', 'multiplo'], true)
     ? $_POST['modalita'] : 'singolo';
+
+// Tipo distinta: STIP (dipendenti) o BONI (fornitori)
+$tabella = ($_POST['tipo'] ?? 'STIP') === 'BONI' ? 'fornitori' : 'dipendenti';
 
 // ── Costruisce l'array di configurazione per SepaGenerator ───────────────────
 // Build the configuration array for SepaGenerator
@@ -247,7 +249,8 @@ if ($modalita === 'multiplo') {
     if (empty($gruppi)) {
         // Nessun gruppo specificato: usa tutti i gruppi distinti presenti in DB
         // No group specified: use all distinct groups present in DB
-        $stmtG        = getDb()->query("SELECT DISTINCT gruppo FROM dipendenti WHERE gruppo != '' ORDER BY gruppo");
+        // $tabella è già whitelisted a 'dipendenti'|'fornitori' (riga sopra)
+        $stmtG        = getDb()->query("SELECT DISTINCT gruppo FROM `$tabella` WHERE gruppo != '' ORDER BY gruppo");
         $gruppiPerZip = $stmtG->fetchAll(PDO::FETCH_COLUMN);
     } else {
         $gruppiPerZip = $gruppi;
@@ -299,7 +302,8 @@ if ($doZip) {
                 pathCsv:    $csvTmp,
                 pathOutput: $tmpXml,
                 config:     $xmlConfig,
-                gruppi:     [$gruppo]  // Filtra solo questo gruppo / Filter only this group
+                gruppi:     [$gruppo],
+                tabella:    $tabella
             );
             $totNTx += $res['nTx'];
             $totTot += $res['totale'];
@@ -375,7 +379,8 @@ try {
         pathCsv:    $csvTmp,
         pathOutput: $xmlOutput,
         config:     $xmlConfig,
-        gruppi:     $gruppi       // Array vuoto = tutti i dipendenti / Empty = all employees
+        gruppi:     $gruppi,
+        tabella:    $tabella
     );
 } catch (Throwable $e) {
     @unlink($csvTmp);

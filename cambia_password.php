@@ -11,7 +11,9 @@ $success = '';
 $error   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    verifyCsrf($_POST['csrf_token'] ?? '');
+    if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
+        $error = 'Richiesta non valida. Ricaricare la pagina.';
+    } else {
 
     $current  = $_POST['current_password'] ?? '';
     $new1     = $_POST['new_password'] ?? '';
@@ -44,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Errore interno. Riprovare.';
         }
     }
+    } // end else (CSRF ok)
 }
 ?>
 <!DOCTYPE html>

@@ -9,6 +9,16 @@
   </div>
   <div class="panel-body">
 
+    <!-- Selettore tipo distinta -->
+    <div class="tipo-bar">
+      <button class="tipo-btn active" data-tipo="STIP" onclick="setTipoDistinta('STIP')">
+        👥 Stipendi Dipendenti
+      </button>
+      <button class="tipo-btn" data-tipo="BONI" onclick="setTipoDistinta('BONI')">
+        🏢 Bonifici Fornitori
+      </button>
+    </div>
+
     <!-- Selezione profilo aziendale -->
     <div class="profile-bar">
       <span class="profile-bar-lbl">Profilo</span>

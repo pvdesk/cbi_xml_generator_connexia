@@ -322,6 +322,26 @@ pre.csv-example{background:var(--gray-bg);border:1px solid var(--border);
   overflow-x:auto;line-height:1.6;font-family:var(--mono)}
 
 /* ────────────────────────────────────────────────────────────────
+   SELETTORE TIPO DISTINTA (Step 1)
+   ──────────────────────────────────────────────────────────────── */
+.tipo-bar{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+.tipo-btn{flex:1;min-width:160px;padding:11px 16px;border-radius:7px;
+  border:2px solid var(--border);background:var(--white);
+  font-family:var(--sans);font-size:13px;font-weight:600;
+  color:var(--muted);cursor:pointer;transition:all .18s;text-align:center}
+.tipo-btn:hover{border-color:var(--green);color:var(--green-dark)}
+.tipo-btn.active{border-color:var(--green);background:var(--green3);
+  color:var(--green-dark)}
+
+/* ────────────────────────────────────────────────────────────────
+   COLONNA CAUSALE nelle tabelle (Step 3 e Step 4)
+   ──────────────────────────────────────────────────────────────── */
+.causale-inp{width:100%;padding:5px 8px;border:1px solid var(--border);
+  border-radius:4px;font-size:12px;font-family:var(--sans)}
+.causale-inp:focus{outline:none;border-color:var(--green)}
+.causale-inp.importo-err{border-color:var(--red);background:#fff5f5}
+
+/* ────────────────────────────────────────────────────────────────
    BARRA PROFILI (Step 1)
    ──────────────────────────────────────────────────────────────── */
 .profile-bar{background:var(--gray-bg);border:1px solid var(--border);

@@ -1,43 +1,82 @@
 <?php
-
 /**
  * setup_db.php — Inizializzazione database SEPA CBI
  * ─────────────────────────────────────────────────
  * Flusso in due fasi / Two-phase flow:
- *   1. GET  → mostra form (email admin, nome admin)
- *   2. POST → crea tabelle, genera password casuale,
+ *   1. GET  → controlla prerequisiti, mostra form
+ *   2. POST → crea tabelle + cartella tmp/, genera password,
  *             invia email all'admin, mostra password a video come backup
  *
  * ⚠️  ESEGUIRE UNA SOLA VOLTA, poi ELIMINARE questo file dal server
  *
- * Accesso bloccato per sicurezza dopo il setup iniziale.
- * Per riabilitare: impostare la variabile di ambiente SETUP_ENABLED=1
- * (es. in .htaccess: SetEnv SETUP_ENABLED 1), poi rimuoverla al termine.
+ * Dopo il primo setup questo script restituisce 403 per prevenire re-run
+ * accidentali. Per ri-eseguirlo impostare SETUP_ENABLED=1 nell'ambiente
+ * (es. in .htaccess: SetEnv SETUP_ENABLED 1) oppure aggiungere
+ * ?force=CONFERMO_RESET_DATI (cancella tutti i dati).
  */
+declare(strict_types=1);
 
-if (getenv('SETUP_ENABLED') !== '1') {
-    http_response_code(403);
-    exit('Accesso negato. Il setup è già stato completato. Questo file deve essere eliminato dal server.');
+// ── Prerequisito: config.php deve esistere prima di caricare db.php ──
+if (!file_exists(__DIR__ . '/config.php')) {
+    http_response_code(500);
+    $hint = file_exists(__DIR__ . '/config.example.php')
+        ? ' Copiare <code>config.example.php</code> → <code>config.php</code> e inserire le credenziali DB.'
+        : '';
+    exit(renderPage('⚠️ File config.php mancante',
+        "<p style='color:#c62828'><strong>Il file di configurazione database non è presente.</strong>{$hint}</p>"));
 }
 
-declare(strict_types=1);
 require_once __DIR__ . '/db.php';
 
-// ── Protezione: se le tabelle esistono e non si forza il reset, blocca ──
-$pdo         = getDb();
+// ── Connessione DB diretta (bypass getDb() che chiama exit() internamente) ──
+// Direct DB connection (bypasses getDb() which calls exit() internally)
+try {
+    $pdo = new PDO(
+        'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET,
+        DB_USER,
+        DB_PASS,
+        [
+            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES   => false,
+        ]
+    );
+} catch (PDOException $e) {
+    $msg = $e->getMessage();
+    $hint = '';
+    if (str_contains($msg, 'Unknown database')) {
+        $hint = "<p>Il database <code>" . h(DB_NAME) . "</code> non esiste ancora. "
+              . "Crearlo con: <code>CREATE DATABASE `" . h(DB_NAME) . "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;</code></p>";
+    } elseif (str_contains($msg, 'Access denied')) {
+        $hint = "<p>Credenziali errate. Verificare <code>DB_USER</code> e <code>DB_PASS</code> in <code>config.php</code>.</p>";
+    } elseif (str_contains($msg, 'Connection refused') || str_contains($msg, "Can't connect")) {
+        $hint = "<p>MySQL non raggiungibile su <code>" . h(DB_HOST) . "</code>. Verificare che il server sia avviato.</p>";
+    }
+    http_response_code(500);
+    exit(renderPage('Errore connessione DB',
+        "<p style='color:#c62828'>Impossibile connettersi al database:</p>"
+        . "<pre style='background:#f5f5f5;padding:10px;border-radius:4px;font-size:12px;overflow-x:auto'>"
+        . h($msg)
+        . "</pre>" . $hint));
+}
+
+// ── Controlla se il database è già inizializzato ──────────────────────
 $alreadyDone = false;
 try {
     $pdo->query("SELECT 1 FROM utenti LIMIT 1");
     $alreadyDone = true;
-} catch (PDOException) { /* tabella non esiste ancora — primo setup */
-}
+} catch (PDOException) { /* tabella non esiste ancora — primo setup */ }
 
 $force = ($_GET['force'] ?? '') === 'CONFERMO_RESET_DATI';
-if ($alreadyDone && !$force) {
+
+// Blocca solo se già inizializzato e SETUP_ENABLED non è forzato
+if ($alreadyDone && !$force && getenv('SETUP_ENABLED') !== '1') {
+    http_response_code(403);
     die(renderPage(
         '⚠️ Già inizializzato',
         '<p style="color:#e65100"><strong>Il database è già stato configurato.</strong><br>
-        Per forzare la re-inizializzazione (CANCELLA TUTTI I DATI) aggiungere:<br>
+        Eliminare questo file dal server una volta completato il setup.</p>
+        <p>Per forzare la re-inizializzazione (CANCELLA TUTTI I DATI) aggiungere:<br>
         <code>?force=CONFERMO_RESET_DATI</code></p>
         <p><a href="login.php" style="color:#2e7b32">← Vai al login</a></p>'
     ));
@@ -118,7 +157,7 @@ try {
     // Forza il reset se richiesto
     if (($force || $forcePost) && $alreadyDone) {
         $pdo->exec("SET FOREIGN_KEY_CHECKS=0");
-        $pdo->exec("DROP TABLE IF EXISTS dipendenti, profili_aziendali, utenti, activity_log");
+        $pdo->exec("DROP TABLE IF EXISTS dipendenti, fornitori, profili_aziendali, utenti, activity_log");
         $pdo->exec("SET FOREIGN_KEY_CHECKS=1");
         $messages[] = 'Tabelle esistenti eliminate.';
     }
@@ -195,6 +234,18 @@ try {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     $messages[] = 'Tabella <strong>activity_log</strong> creata.';
 
+    // ── Tabella fornitori (stesso schema di dipendenti, per bonifici BONI) ──
+    migraFornitori($pdo);
+    $messages[] = 'Tabella <strong>fornitori</strong> creata.';
+
+    // ── Cartella tmp/ per file XML/ZIP temporanei ─────────────────────
+    $tmpDir = __DIR__ . '/tmp';
+    if (!is_dir($tmpDir)) {
+        mkdir($tmpDir, 0750, true);
+        file_put_contents($tmpDir . '/.htaccess', "Deny from all\n");
+    }
+    $messages[] = 'Cartella <strong>tmp/</strong> pronta.';
+
     // ── Genera password casuale e inserisce l'utente admin ────────────
     // 20 caratteri esadecimali casuali (160 bit di entropia)
     $plainPwd = bin2hex(random_bytes(10));
@@ -226,8 +277,11 @@ if (empty($errors) && $plainPwd !== '') {
         . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
         . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/login.php';
 
-    $subject = '=?UTF-8?B?' . base64_encode('SEPA CBI Generator — Le tue credenziali di accesso') . '?=';
-    $boundary = 'sepa_' . bin2hex(random_bytes(8));
+    $subject    = '=?UTF-8?B?' . base64_encode('SEPA CBI Generator — Le tue credenziali di accesso') . '?=';
+    $boundary   = 'sepa_' . bin2hex(random_bytes(8));
+    $nomeSafe   = h($adminNome);
+    $emailSafe  = h($adminEmail);
+    $appUrlSafe = h($appUrl);
 
     // ── Parte testo semplice (fallback per client che non renderizzano HTML) ──
     $textPart = <<<TEXT
@@ -304,7 +358,7 @@ TEXT;
   <!-- Corpo -->
   <div style="padding:32px">
     <p style="margin:0 0 20px;color:#333;font-size:15px">
-      Gentile <strong>{$adminNome}</strong>,<br><br>
+      Gentile <strong>{$nomeSafe}</strong>,<br><br>
       il database è stato configurato con successo. Di seguito trovi le credenziali
       per accedere all'applicazione.
     </p>
@@ -320,7 +374,7 @@ TEXT;
         <tr>
           <td style="padding:6px 0;color:#555;font-size:13px;width:90px">Email</td>
           <td style="padding:6px 0;color:#1a1a2e;font-size:13px;font-weight:600">
-            {$adminEmail}
+            {$emailSafe}
           </td>
         </tr>
         <tr>
@@ -338,12 +392,12 @@ TEXT;
 
     <!-- Bottone login -->
     <div style="text-align:center;margin-bottom:28px">
-      <a href="{$appUrl}" style="display:inline-block;background:#2e7b32;color:#fff;
+      <a href="{$appUrlSafe}" style="display:inline-block;background:#2e7b32;color:#fff;
          text-decoration:none;padding:13px 32px;border-radius:6px;font-weight:700;
          font-size:14px;letter-spacing:.04em">
         → Accedi all'applicazione
       </a>
-      <p style="margin:10px 0 0;font-size:11px;color:#888">{$appUrl}</p>
+      <p style="margin:10px 0 0;font-size:11px;color:#888">{$appUrlSafe}</p>
     </div>
 
     <!-- Sezione "Cosa puoi fare" -->

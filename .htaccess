@@ -7,7 +7,7 @@
 Options -Indexes
 
 # ── Blocca accesso diretto ai file di sistema/config ─────────────
-<FilesMatch "^(db\.php|sepa_lib\.php|composer\.(json|lock|phar))$">
+<FilesMatch "^(db\.php|config\.php|sepa_lib\.php|composer\.(json|lock|phar))$">
     Require all denied
 </FilesMatch>
 

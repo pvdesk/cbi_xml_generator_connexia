@@ -3,8 +3,8 @@
 > **Generatore di bonifici SEPA per il circuito CBI italiano**  
 > **SEPA credit-transfer generator for the Italian CBI banking network**
 
-Applicazione web PHP che converte l'elenco degli stipendi in un file XML **CBIPaymentRequest** pronto per l'upload sul portale della propria banca CBI.  
-PHP web application that converts a payroll list into a **CBIPaymentRequest** XML file ready for upload to your CBI bank portal.
+Applicazione web PHP che genera file XML **CBIPaymentRequest** pronti per l'upload sul portale CBI della propria banca.  
+Supporta sia i pagamenti stipendi (**STIP**) ai dipendenti sia i bonifici fornitori (**BONI**) con causale per riga.
 
 ---
 
@@ -14,10 +14,11 @@ PHP web application that converts a payroll list into a **CBIPaymentRequest** XM
 2. [Installazione / Installation](#2-installazione--installation)
 3. [Primo avvio / First login](#3-primo-avvio--first-login)
 4. [Configurazione profilo aziendale / Company profile setup](#4-configurazione-profilo-aziendale--company-profile-setup)
-5. [Gestione anagrafica dipendenti / Employee registry](#5-gestione-anagrafica-dipendenti--employee-registry)
-6. [Generazione XML / XML generation](#6-generazione-xml--xml-generation)
-7. [Sicurezza / Security](#7-sicurezza--security)
-8. [FAQ](#8-faq)
+5. [Anagrafica dipendenti / Employee registry](#5-anagrafica-dipendenti--employee-registry)
+6. [Anagrafica fornitori / Supplier registry](#6-anagrafica-fornitori--supplier-registry)
+7. [Generazione XML / XML generation](#7-generazione-xml--xml-generation)
+8. [Sicurezza / Security](#8-sicurezza--security)
+9. [FAQ](#9-faq)
 
 ---
 
@@ -40,8 +41,8 @@ PHP web application that converts a payroll list into a **CBIPaymentRequest** XM
 ### 2.1 Clona il repository / Clone the repository
 
 ```bash
-git clone https://github.com/TUO-UTENTE/sepa-cbi-generator.git
-cd sepa-cbi-generator
+git clone https://github.com/pvdesk/cbi_xml_generator.git
+cd cbi_xml_generator
 ```
 
 ### 2.2 Installa le dipendenze Composer / Install Composer dependencies
@@ -50,8 +51,7 @@ cd sepa-cbi-generator
 composer install --no-dev
 ```
 
-> Se non usi l'import XLS, puoi saltare questo passaggio. L'app funziona senza PhpSpreadsheet per la sola gestione manuale degli importi.  
-> If you don't use XLS import, you can skip this step. The app works without PhpSpreadsheet for manual amounts entry only.
+> Se non usi l'import XLS, puoi saltare questo passaggio. L'app funziona senza PhpSpreadsheet per la sola gestione manuale degli importi.
 
 ### 2.3 Crea il file di configurazione / Create the config file
 
@@ -77,18 +77,17 @@ CREATE DATABASE sepa_cbi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ### 2.5 Esegui il setup / Run the setup
 
-Apri nel browser / Open in browser:
+Apri nel browser:
 
 ```
-http://localhost/sepa-cbi-generator/setup_db.php
+http://localhost/cbi_xml_generator/setup_db.php
 ```
 
-Il setup:
-- Crea le tabelle `dipendenti`, `profili_aziendali`, `utenti`, `activity_log`
-- Crea l'utente amministratore `inthegra@inthegra.it` con **password generata casualmente**
+Il setup crea le tabelle `dipendenti`, `profili_aziendali`, `utenti`, `activity_log` e l'utente amministratore con **password generata casualmente**.
 
-> ⚠️ **IMPORTANTE:** La password viene mostrata una sola volta. Annotarla subito.  
-> ⚠️ **IMPORTANT:** The password is shown only once. Note it immediately.
+La tabella `fornitori` viene creata automaticamente al primo accesso alla pagina Fornitori.
+
+> ⚠️ **IMPORTANTE:** La password viene mostrata una sola volta. Annotarla subito.
 
 Dopo il setup, **elimina il file** per sicurezza:
 
@@ -96,170 +95,188 @@ Dopo il setup, **elimina il file** per sicurezza:
 rm setup_db.php
 ```
 
-### 2.6 Permessi cartella tmp / tmp folder permissions
+### 2.6 Permessi cartella tmp
 
 ```bash
 chmod 750 tmp/
 ```
 
-La cartella `tmp/` deve essere scrivibile dal web server.  
-The `tmp/` folder must be writable by the web server.
-
 ---
 
 ## 3. Primo avvio / First login
 
-Vai su / Go to:
-```
-http://localhost/sepa-cbi-generator/login.php
-```
+Vai su `http://localhost/cbi_xml_generator/login.php` e accedi con:
 
-Accedi con:
 - **Email:** `inthegra@inthegra.it`
 - **Password:** quella generata al setup
 
-> La password si cambia direttamente nel database. Non esiste una UI per la gestione utenti per motivi di sicurezza.  
-> The password is changed directly in the database. There is no user management UI for security reasons.
-
-Per cambiare la password dal database:
-```sql
-UPDATE utenti
-SET password_hash = PASSWORD_HASH('NuovaPassword123!', 2, '{"cost":12}')
-WHERE email = 'inthegra@inthegra.it';
-```
-
-Oppure con PHP:
+Per cambiare la password:
 ```php
 echo password_hash('NuovaPassword123!', PASSWORD_BCRYPT, ['cost' => 12]);
 ```
+Poi aggiornare il campo `password_hash` nella tabella `utenti`.
 
 ---
 
 ## 4. Configurazione profilo aziendale / Company profile setup
 
-Prima di generare il primo XML, configura i dati aziendali.  
-Before generating the first XML, set up your company data.
-
-Clicca su **"Gestisci profili"** nell'header dell'applicazione.
-
-I campi richiesti sono:
+Prima di generare il primo XML, configura i dati aziendali nel **profilo**.
 
 | Campo | Descrizione | Esempio |
-|---|---|---|
-| **Nome profilo** | Etichetta per il menu | UniCredit — Sede CT |
-| **CUC** | Codice Univoco CBI (chiedi alla tua banca) | 02008 |
+| --- | --- | --- |
+| **Nome profilo** | Etichetta per il menu a tendina | UniCredit — Sede CT |
+| **CUC** | Codice Univoco CBI (chiedi alla tua banca) | 0200800001 |
 | **Ragione Sociale** | Ragione sociale dell'azienda | INTHEGRA SRL |
-| **IBAN Aziendale** | IBAN del conto di addebito stipendi | IT60X054281... |
+| **IBAN Aziendale** | IBAN del conto di addebito | IT60X054281... |
 | **ABI** | Codice ABI banca (5 cifre) | 02008 |
-| **Causale** | SALA = Stipendi, SUPP = Supplementi | SALA |
-| **Descrizione** | Testo sulla causale bonifico | Stipendio |
+| **Causale** | SALA = Stipendi, SUPP = Bonifici generici | SALA |
+| **Descrizione** | Testo della causale sul c/c del beneficiario | Stipendio |
 | **Formato XML** | 00.04.01 (default) o 00.04.00 (legacy) | 00.04.01 |
 
-> Il **CUC** e l'**ABI** vengono forniti dalla banca quando si attiva il servizio CBI.  
-> The **CUC** and **ABI** are provided by the bank when activating the CBI service.
+> Il **CUC** e l'**ABI** vengono forniti dalla banca quando si attiva il servizio CBI.
 
 ---
 
-## 5. Gestione anagrafica dipendenti / Employee registry
+## 5. Anagrafica dipendenti / Employee registry
 
-### 5.1 Importa da file XLS / Import from XLS file
+URL: `anagrafica.php`
 
-Vai su **Anagrafica** → clicca **"Importa XLS"** → carica il file esportato dal portale CBI.
+### Importa da file XLS
 
-Il file XLS deve avere le colonne (rilevate automaticamente):
-- `MATR. ANAG.` — Matricola dipendente
-- `RAGIONE SOCIALE 1` — Nome e cognome
-- `IBAN` — IBAN bancario
+Vai su **Anagrafica Dipendenti** → clicca **"Importa XLS"** → carica il file esportato dal portale CBI.
 
-### 5.2 Inserisci manualmente / Add manually
+Colonne rilevate automaticamente: `MATR. ANAG.` · `RAGIONE SOCIALE 1` · `IBAN`
 
-Vai su **Anagrafica** → clicca **"+ Nuovo"** → compila il form.
+### Inserisci manualmente
 
-### 5.3 Gruppi / Groups
+Clicca **"+ Aggiungi Dipendente"** e compila il form (campi obbligatori: Matricola, IBAN, Ragione Sociale).
 
-Puoi assegnare ogni dipendente a un **gruppo** (es. "SEDE PALERMO", "SEDE CATANIA"). I gruppi vengono usati nel wizard per generare distinte separate o un unico XML filtrato.  
-You can assign each employee to a **group** (e.g. "PALERMO OFFICE", "CATANIA OFFICE"). Groups are used in the wizard to generate separate files or a single filtered XML.
+### Gruppi
+
+Puoi assegnare ogni dipendente a un **gruppo** (es. "SEDE PALERMO"). I gruppi permettono di generare XML separati per sede o di filtrare la distinta.
 
 ---
 
-## 6. Generazione XML / XML generation
+## 6. Anagrafica fornitori / Supplier registry
 
-### Step 1 — Configurazione
+URL: `anagrafica_fornitori.php`
 
-- Seleziona il profilo aziendale salvato (o compila i campi)
-- Imposta la data di esecuzione del pagamento
+La gestione fornitori è analoga a quella dei dipendenti, ma senza importazione XLS (i fornitori si inseriscono manualmente).
 
-### Step 2 — Selezione dipendenti
+| Campo | Note |
+| --- | --- |
+| **Codice Fornitore** | Codice univoco identificativo (es. F001) |
+| **IBAN** | IBAN del fornitore |
+| **Ragione Sociale** | Nome/ragione sociale |
+| **Gruppo** | Raggruppamento facoltativo |
+| **Cod. Prodotto** | Default: BONI |
 
-Scegli tra:
-- **Tutti i dipendenti** — genera un XML unico
-- **Selezione per gruppo** — filtra per uno o più gruppi
+---
+
+## 7. Generazione XML / XML generation
+
+### Step 1 — Tipo distinta + Parametri
+
+Scegli il **tipo di distinta** in cima al pannello:
+
+- **👥 Stipendi Dipendenti (STIP)** — bonifici stipendio verso dipendenti
+- **🏢 Bonifici Fornitori (BONI)** — bonifici verso fornitori con causale per riga
+
+Poi seleziona il profilo aziendale (o compila i campi) e imposta la data di esecuzione.
+
+### Step 2 — Anagrafica DB
+
+Il wizard mostra il conteggio della tabella corretta (dipendenti o fornitori) e segnala se è vuota.
 
 ### Step 3 — Importi
 
-Inserisci l'importo per ogni dipendente. Puoi:
-- Compilare manualmente le righe dalla tabella a video
-- Caricare un file CSV con formato `MATR;IMPORTO`
-- Applicare un importo fisso a tutti
+**Modalità STIP:**
 
-**Formato CSV accettato:**
+| Colonna | Descrizione |
+| --- | --- |
+| MATR. | Matricola dipendente (deve corrispondere all'anagrafica) |
+| RAGIONE SOCIALE | Opzionale — se vuoto usa il nome dall'anagrafica |
+| IBAN | Precompilato dal DB (readonly) |
+| IMPORTO | Importo del bonifico in EUR |
+
+**Modalità BONI** — stesse colonne + **CAUSALE** (obbligatoria per ogni riga):
+
+| Campo | Note |
+| --- | --- |
+| CAUSALE | Testo libero visibile sul c/c del fornitore (max 140 car.) |
+
+**Formato CSV — STIP:**
 ```
-MATR;RAGIONE_SOCIALE;IMPORTO
-1;ROSSI MARIO;2500,00
-2;BIANCHI LAURA;2300,50
+MATR,RAGIONE_SOCIALE,IMPORTO
+1,ROSSI MARIO,2500.00
+2,BIANCHI LAURA,1800.50
 ```
-*(il separatore può essere `;`, `,`, o tab — rilevato automaticamente)*
+
+**Formato CSV — BONI:**
+```
+MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE
+F001,FORNITORE SRL,1200.00,Fattura n. 123/2026
+F002,SERVIZI SNC,850.50,Fattura n. 124/2026
+```
+
+*(Il separatore può essere `,`, `;` o tab — rilevato automaticamente)*
 
 ### Step 4 — Genera XML
 
-Controlla il riepilogo e clicca **"Genera XML"**. Il file viene scaricato automaticamente.
+Controlla il riepilogo (inclusa la colonna CAUSALE per BONI) e clicca **"Prosegui alla Creazione XML"**. Il file viene scaricato automaticamente.
 
-#### Modalità multipla (ZIP)
+#### Modalità ZIP (solo STIP con gruppi)
 
-Se hai selezionato più gruppi, puoi scegliere **"Un file per gruppo"**: viene scaricato un archivio `.zip` con un XML separato per ogni gruppo.
+Se hai più gruppi, puoi scegliere **"Un file per gruppo"**: viene scaricato un archivio `.zip` con un XML separato per ogni gruppo.
 
 ---
 
-## 7. Sicurezza / Security
+## 8. Sicurezza / Security
 
 | Misura | Implementazione |
-|---|---|
-| Autenticazione | Sessione PHP con bcrypt, HTTPOnly, SameSite=Strict |
+| --- | --- |
+| Autenticazione | Sessione PHP con bcrypt cost=12, HTTPOnly, SameSite=Strict |
 | CSRF | Token 256-bit in ogni form e richiesta AJAX |
 | Rate limiting | Max 5 tentativi login, blocco 15 min |
 | SQL injection | Solo prepared statements PDO |
 | XSS | `htmlspecialchars()` su ogni output HTML |
 | File temporanei | Cartella `tmp/` protetta da `.htaccess` |
 | Timeout sessione | 8 ore di inattività |
+| Gestione utenti | Solo via database — nessuna UI pubblica |
 
 ---
 
-## 8. FAQ
+## 9. FAQ
 
 **Q: Quale formato XML devo usare?**  
 A: Usa `00.04.01` (default) per tutte le banche italiane aggiornate (obbligatorio da marzo 2024). Usa `00.04.00` solo se la tua banca richiede ancora il vecchio formato.
 
 **Q: Il file XML viene rifiutato dalla banca — cosa faccio?**  
-A: Verifica che il CUC sia esattamente quello fornito dalla banca (case-sensitive), che l'IBAN aziendale sia corretto, e che la data di esecuzione non sia nel passato.
+A: Verifica che il CUC sia esattamente quello fornito dalla banca (case-sensitive), che l'IBAN aziendale sia corretto e che la data di esecuzione non sia nel passato. Puoi validare il file su <https://www.cbiservice.com/correttoresepa.php>
+
+**Q: Posso usare la stessa distinta per stipendi e fornitori?**  
+A: No. STIP e BONI sono distinte separate. Genera un XML per i dipendenti e uno separato per i fornitori.
+
+**Q: La causale BONI è obbligatoria per ogni riga?**  
+A: Sì. In modalità BONI il wizard blocca la navigazione se una riga ha la causale vuota.
 
 **Q: Come aggiungo un nuovo utente?**  
 A: Direttamente nel database:
+
 ```sql
 INSERT INTO utenti (email, nome, password_hash, attivo)
 VALUES (
-  'nuovo@azienda.it',
-  'Nome Utente',
+  'nuovo@azienda.it', 'Nome Utente',
   -- genera con: php -r "echo password_hash('Password123!', PASSWORD_BCRYPT, ['cost'=>12]);"
-  '$2y$12$...',
-  1
+  '$2y$12$...', 1
 );
 ```
 
 **Q: Come disabilito un utente?**  
-A: Imposta `attivo = 0` nella tabella `utenti`.
+A: `UPDATE utenti SET attivo = 0 WHERE email = 'utente@azienda.it';`
 
 **Q: Dove si trovano i log delle attività?**  
-A: Nella tabella `activity_log` del database. Ogni azione (login, generazione XML, modifica anagrafica) viene registrata con timestamp e IP.
+A: Nella tabella `activity_log`. Ogni azione (login, generazione XML, modifica anagrafica) viene registrata con timestamp e IP.
 
 ---
 

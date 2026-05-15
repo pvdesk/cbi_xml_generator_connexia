@@ -36,6 +36,15 @@ define('LOGIN_MAX_ATTEMPTS',   5);
 /** Durata del blocco login in secondi (15 minuti) / Login lockout duration in seconds (15 min) */
 define('LOGIN_LOCKOUT_SEC',    900);
 
+/**
+ * Se true, l'IP reale del client viene letto da X-Forwarded-For anziché da REMOTE_ADDR.
+ * Abilitare SOLO se l'app è dietro un reverse proxy fidato che imposta quell'header.
+ * If true, the real client IP is read from X-Forwarded-For instead of REMOTE_ADDR.
+ * Enable ONLY if the app runs behind a trusted reverse proxy that sets that header.
+ * Configurabile in config.php / Configurable in config.php
+ */
+defined('TRUSTED_PROXY') or define('TRUSTED_PROXY', false);
+
 
 // ── PDO Singleton ─────────────────────────────────────────────────────────────
 
@@ -200,21 +209,54 @@ function csrfMeta(): string
 }
 
 
+// ── IP Client Helper ──────────────────────────────────────────────────────────
+
+/**
+ * Restituisce l'indirizzo IP reale del client.
+ * Returns the real client IP address.
+ *
+ * Se TRUSTED_PROXY è true legge X-Forwarded-For (formato "client, proxy1, proxy2"):
+ * il primo indirizzo valido è l'IP del client originale.
+ * If TRUSTED_PROXY is true reads X-Forwarded-For ("client, proxy1, proxy2"):
+ * the first valid address is the original client IP.
+ *
+ * Quando TRUSTED_PROXY è false (default) usa REMOTE_ADDR direttamente.
+ * When TRUSTED_PROXY is false (default) uses REMOTE_ADDR directly.
+ */
+function getClientIp(): string
+{
+    if (TRUSTED_PROXY) {
+        $xff = trim($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+        if ($xff !== '') {
+            $ip = trim(explode(',', $xff)[0]);
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                return $ip;
+            }
+        }
+    }
+    return $_SERVER['REMOTE_ADDR'] ?? '';
+}
+
+
 // ── Rate Limiting Login (basato su sessione / session-based) ──────────────────
 
 /**
  * Verifica se il client può effettuare un nuovo tentativo di login.
  * Checks whether the client is allowed to make a new login attempt.
  *
- * Il conteggio è basato sulla sessione PHP, non sull'IP: questo è
- * intenzionale per evitare blocchi collaterali su IP condivisi (NAT).
- * Count is session-based, not IP-based: intentional to avoid collateral
- * blocking on shared IPs (NAT environments, corporate networks).
+ * Controllo doppio / Dual check:
+ *   1. Sessione PHP — sliding window su LOGIN_MAX_ATTEMPTS nella sessione corrente.
+ *      Blocca i bot che mantengono la stessa sessione.
+ *      Session PHP — sliding window per session. Blocks bots keeping the same session.
+ *   2. IP — conta i 'login_fallito' nell'activity_log nell'ultima finestra temporale.
+ *      Blocca anche chi ricicla le sessioni (cancella cookie tra tentativi).
+ *      IP — counts 'login_fallito' in activity_log within the time window.
+ *      Also blocks attackers who recycle sessions (clear cookies between attempts).
  *
- * Rimuove automaticamente i tentativi più vecchi di LOGIN_LOCKOUT_SEC
- * prima di contare, implementando una finestra scorrevole.
- * Automatically removes attempts older than LOGIN_LOCKOUT_SEC before
- * counting, implementing a sliding window.
+ * Il fallback "permetti" (return true) nell'IP check protegge da false-positive
+ * se la tabella activity_log non è ancora stata creata (primo avvio).
+ * The "allow" fallback in the IP check prevents false-positives if the
+ * activity_log table doesn't exist yet (first boot).
  *
  * @return bool true = può tentare, false = bloccato
  */
@@ -228,7 +270,31 @@ function checkLoginRateLimit(): bool
         fn($t) => ($now - $t) < LOGIN_LOCKOUT_SEC
     );
     $_SESSION['login_attempts'] = array_values($attempts);
-    return count($attempts) < LOGIN_MAX_ATTEMPTS;
+
+    // 1. Blocco per sessione
+    if (count($attempts) >= LOGIN_MAX_ATTEMPTS) {
+        return false;
+    }
+
+    // 2. Blocco per IP — query su activity_log (fallback: permetti se tabella assente)
+    $ip = getClientIp();
+    if ($ip !== '') {
+        try {
+            $since = date('Y-m-d H:i:s', $now - LOGIN_LOCKOUT_SEC);
+            $stmt  = getDb()->prepare(
+                "SELECT COUNT(*) FROM activity_log
+                 WHERE ip = ? AND azione = 'login_fallito' AND created_at >= ?"
+            );
+            $stmt->execute([$ip, $since]);
+            if ((int)$stmt->fetchColumn() >= LOGIN_MAX_ATTEMPTS) {
+                return false;
+            }
+        } catch (Throwable) {
+            // Tabella non ancora presente o errore DB: non bloccare
+        }
+    }
+
+    return true;
 }
 
 /**
@@ -285,6 +351,32 @@ function migraUtenti(PDO $pdo): void
         $pdo->exec("ALTER TABLE utenti ADD COLUMN ruolo VARCHAR(20) NOT NULL DEFAULT 'operatore' AFTER attivo");
     } catch (PDOException) {
     }
+}
+
+/**
+ * Crea la tabella fornitori se non esiste (idempotente).
+ * Creates the fornitori table if missing (idempotent).
+ */
+function migraFornitori(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `fornitori` (
+        `id`                INT          NOT NULL AUTO_INCREMENT,
+        `iban`              VARCHAR(34)  NOT NULL,
+        `matr`              VARCHAR(20)  NOT NULL,
+        `ragione_sociale`   VARCHAR(70)  NOT NULL,
+        `ragione_sociale_2` VARCHAR(70)  NOT NULL DEFAULT '',
+        `cod_prodotto`      VARCHAR(4)   NOT NULL DEFAULT 'BONI',
+        `tipo_anag`         VARCHAR(1)   NOT NULL DEFAULT 'A',
+        `gruppo`            VARCHAR(35)  NOT NULL DEFAULT '',
+        `bic`               VARCHAR(11)  NOT NULL DEFAULT '',
+        `mod_pagamento`     VARCHAR(1)   NOT NULL DEFAULT '0',
+        `note`              VARCHAR(500) NOT NULL DEFAULT '',
+        `created_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        `updated_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`),
+        UNIQUE KEY `iban` (`iban`),
+        UNIQUE KEY `matr` (`matr`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 }
 
 // ── Helpers ruolo / Role helpers ──────────────────────────────────────
@@ -378,7 +470,7 @@ function logActivity(string $azione, string $dettagli = '', string $email = ''):
             ':nome'     => $_SESSION['user_nome']  ?? '',
             ':azione'   => substr($azione, 0, 60),      // Tronca a lunghezza colonna / Trim to column length
             ':dettagli' => substr($dettagli, 0, 2000),
-            ':ip'       => $_SERVER['REMOTE_ADDR'] ?? '',
+            ':ip'       => getClientIp(),
         ]);
     } catch (Throwable) {
     }  // Silenzioso: il log non blocca mai l'app / Silent: logging never blocks the app
@@ -442,22 +534,53 @@ function jsonErr(string $msg, int $code = 400): never
 }
 
 /**
- * Valida e normalizza un codice IBAN.
- * Validates and normalizes an IBAN code.
+ * Valida e normalizza un codice IBAN con verifica checksum MOD-97 (ISO 7064).
+ * Validates and normalizes an IBAN code with MOD-97 checksum (ISO 7064).
  *
- * Rimuove spazi, converte in maiuscolo e verifica la struttura formale:
- * 2 lettere paese + 2 cifre di controllo + fino a 30 alfanumerici.
- * Removes spaces, converts to uppercase and checks formal structure:
- * 2 country letters + 2 check digits + up to 30 alphanumerics.
- *
- * NOTA: valida solo la struttura, NON esegue il checksum MOD-97.
- * NOTE: validates structure only, does NOT perform the MOD-97 checksum.
+ * Operazioni eseguite / Operations performed:
+ *   1. Rimuove spazi e converte in maiuscolo
+ *      Removes spaces and converts to uppercase
+ *   2. Verifica la struttura formale (regex)
+ *      Checks formal structure (regex)
+ *   3. Calcola il checksum MOD-97:
+ *      Computes the MOD-97 checksum:
+ *        a. Sposta i primi 4 caratteri in fondo
+ *           Moves the first 4 characters to the end
+ *        b. Sostituisce le lettere con cifre (A=10 … Z=35)
+ *           Replaces letters with digits (A=10 … Z=35)
+ *        c. Calcola il modulo 97 cifra per cifra (evita overflow int)
+ *           Computes modulo 97 digit by digit (avoids int overflow)
+ *        d. Il risultato deve essere esattamente 1
+ *           Result must be exactly 1
  *
  * @param string $iban IBAN grezzo (con o senza spazi) / Raw IBAN (with or without spaces)
- * @return string|false IBAN normalizzato oppure false se non valido / Normalized IBAN or false if invalid
+ * @return string|false IBAN normalizzato oppure false se struttura o checksum non validi
+ *                      Normalized IBAN or false if structure or checksum is invalid
  */
 function validaIban(string $iban): string|false
 {
     $iban = strtoupper(preg_replace('/\s+/', '', $iban));
-    return preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}$/', $iban) ? $iban : false;
+
+    // Struttura formale: 2 lettere paese + 2 cifre check + 1-30 alfanumerici
+    if (!preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}$/', $iban)) {
+        return false;
+    }
+
+    // Verifica checksum MOD-97 (ISO 7064)
+    // Passo 1: sposta i primi 4 caratteri in fondo
+    $rearranged = substr($iban, 4) . substr($iban, 0, 4);
+
+    // Passo 2: converti lettere → numeri (A=10 … Z=35)
+    $numeric = '';
+    foreach (str_split($rearranged) as $ch) {
+        $numeric .= ctype_alpha($ch) ? (string)(ord($ch) - 55) : $ch;
+    }
+
+    // Passo 3: modulo 97 cifra per cifra (evita overflow su numeri > PHP_INT_MAX)
+    $mod = 0;
+    foreach (str_split($numeric) as $d) {
+        $mod = ($mod * 10 + (int)$d) % 97;
+    }
+
+    return $mod === 1 ? $iban : false;
 }

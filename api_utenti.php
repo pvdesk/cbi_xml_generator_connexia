@@ -36,7 +36,10 @@ try {
         echo jsonErr('Metodo non consentito', 405);
         exit;
     }
-    verifyCsrf($_POST['csrf_token'] ?? '');
+    if (!verifyCsrf($_POST['csrf_token'] ?? '')) {
+        echo jsonErr('Token di sicurezza non valido. Ricaricare la pagina.', 403);
+        exit;
+    }
 
     // ── crea ─────────────────────────────────────────────────────────
     if ($azione === 'crea') {
@@ -125,6 +128,10 @@ function _inviaPasswordEmail(string $email, string $nome, string $pwd, bool $res
               . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
               . rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/login.php';
 
+    $nomeSafe  = htmlspecialchars($nome,  ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $emailSafe = htmlspecialchars($email, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $appUrlSafe = htmlspecialchars($appUrl, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
     $azione   = $reset ? 'reimpostata' : 'creata';
     $titolo   = $reset
         ? 'SEPA CBI Generator — Reset password'
@@ -162,14 +169,14 @@ TEXT;
   </div>
   <div style="padding:28px 32px">
     <p style="color:#333;font-size:14px;margin-bottom:20px">
-      Gentile <strong>{$nome}</strong>, la tua password è stata {$azione}.
+      Gentile <strong>{$nomeSafe}</strong>, la tua password è stata {$azione}.
     </p>
     <div style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:18px 22px;margin-bottom:22px">
       <p style="margin:0 0 10px;font-weight:700;color:#1b5e20;font-size:12px;text-transform:uppercase">🔑 Credenziali</p>
       <table style="border-collapse:collapse">
         <tr>
           <td style="padding:4px 12px 4px 0;color:#555;font-size:13px">Email</td>
-          <td style="padding:4px 0;font-weight:600;color:#1a1a2e;font-size:13px">{$email}</td>
+          <td style="padding:4px 0;font-weight:600;color:#1a1a2e;font-size:13px">{$emailSafe}</td>
         </tr>
         <tr>
           <td style="padding:4px 12px 4px 0;color:#555;font-size:13px">Password</td>
@@ -181,7 +188,7 @@ TEXT;
       </table>
     </div>
     <div style="text-align:center;margin-bottom:22px">
-      <a href="{$appUrl}" style="background:#2e7b32;color:#fff;text-decoration:none;
+      <a href="{$appUrlSafe}" style="background:#2e7b32;color:#fff;text-decoration:none;
          padding:12px 28px;border-radius:6px;font-weight:700;font-size:13px;display:inline-block">
         → Accedi all'applicazione
       </a>

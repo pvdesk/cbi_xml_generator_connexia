@@ -32,9 +32,9 @@ const S = {
                             // Import rows read from manual table
                             // [{ matr, nome, iban, importo }, ...]
   nDipendentiDb: <?= $nDipendenti ?>,  // Conteggio dipendenti in DB (PHP echo al caricamento)
-                            // Employee count in DB (PHP echo at page load)
+  nFornitoriDb:  <?= $nFornitori ?>,   // Conteggio fornitori in DB
+  tipoDistinta:  'STIP',   // Tipo distinta corrente: 'STIP' | 'BONI'
   tuttiGruppi:   [],        // Elenco gruppi distinti dall'anagrafica (da api.php?action=gruppi)
-                            // Distinct groups from registry (from api.php?action=gruppi)
 };
 
 // ══ Navigazione tra step ══════════════════════════════════════════
@@ -68,10 +68,11 @@ function renderSteps() {
 
   // Quando si entra nello step Importi in modalità manuale, pre-popola la tabella dal DB
   // solo se l'utente non ha già inserito degli importi (es. ritorno dallo Step 4)
-  if (S.step === 3 && S.importiMode === 'manual' && S.nDipendentiDb > 0) {
+  if (S.step === 3 && S.importiMode === 'manual') {
+    const dbCount = S.tipoDistinta === 'BONI' ? S.nFornitoriDb : S.nDipendentiDb;
     const hasData = Array.from(document.querySelectorAll('#importi-tbody .importo-inp'))
       .some(inp => inp.value.trim() !== '');
-    if (!hasData) caricaDipendentiPerImporti();
+    if (dbCount > 0 && !hasData) caricaDipendentiPerImporti();
   }
 }
 
@@ -106,12 +107,88 @@ function salvaConfig() {
   avanzaStep();
 }
 
+// ══ Tipo distinta: STIP (Stipendi) o BONI (Bonifici Fornitori) ═══════
+// Chiamata dai bottoni .tipo-btn nello Step 1.
+// Aggiorna S.tipoDistinta, mostra/nasconde le card e le colonne BONI.
+function setTipoDistinta(tipo) {
+  S.tipoDistinta = tipo;
+  const isBoni = tipo === 'BONI';
+
+  // Bottoni selettore tipo
+  document.querySelectorAll('.tipo-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tipo === tipo);
+  });
+
+  // Auto-set causale coerente col tipo
+  const causale = document.getElementById('cfg_causale');
+  if (causale && causale.value === (isBoni ? 'SALA' : 'SUPP')) {
+    causale.value = isBoni ? 'SUPP' : 'SALA';
+  }
+
+  // Card anagrafica Step 2
+  document.getElementById('db-card-stip').style.display = isBoni ? 'none' : '';
+  document.getElementById('db-card-boni').style.display = isBoni ? '' : 'none';
+
+  // Titolo/desc Step 2
+  document.getElementById('step2-title').textContent =
+    isBoni ? 'Anagrafica Fornitori' : 'Anagrafica Dipendenti';
+
+  // Bottone Step 2
+  const n = isBoni ? S.nFornitoriDb : S.nDipendentiDb;
+  const btnS2 = document.getElementById('btn-step2');
+  if (btnS2) {
+    btnS2.textContent = n > 0
+      ? `Continua con ${n} ${isBoni ? 'fornitori' : 'dipendenti'} →`
+      : 'Aggiorna e Continua →';
+  }
+
+  // Colonna CAUSALE in Step 3 (header + celle esistenti)
+  document.querySelectorAll('.th-causale, .td-causale').forEach(el => {
+    el.style.display = isBoni ? '' : 'none';
+  });
+
+  // Bottone + Aggiungi riga
+  const btnAdd = document.getElementById('btn-add-row');
+  if (btnAdd) btnAdd.textContent = isBoni ? '+ Aggiungi fornitore' : '+ Aggiungi riga';
+
+  // Hint/desc Step 3
+  const s3desc = document.getElementById('step3-desc');
+  if (s3desc) s3desc.textContent = isBoni
+    ? 'Inserisci manualmente o carica un CSV con le colonne: MATR · RAGIONE_SOCIALE · IMPORTO · CAUSALE'
+    : 'Inserisci manualmente o carica un CSV con le colonne: MATR · RAGIONE_SOCIALE · IMPORTO';
+
+  // Esempio CSV Step 3
+  const fStip = document.getElementById('csv-format-stip');
+  const fBoni = document.getElementById('csv-format-boni');
+  if (fStip) fStip.style.display = isBoni ? 'none' : '';
+  if (fBoni) fBoni.style.display = isBoni ? '' : 'none';
+
+  // Label "Dipendenti/Fornitori da pagare" Step 4
+  const sumLbl = document.getElementById('sum-n-label');
+  if (sumLbl) sumLbl.textContent = isBoni ? 'Fornitori da pagare' : 'Dipendenti da pagare';
+
+  // Colonna CAUSALE in Step 4
+  document.querySelectorAll('.riep-th-causale, .riep-td-causale').forEach(el => {
+    el.style.display = isBoni ? '' : 'none';
+  });
+
+  // Sezione gruppi: solo per STIP (nascosta per BONI)
+  const gruppiSection = document.getElementById('gruppi-section');
+  if (gruppiSection) gruppiSection.style.display = 'none';
+
+  // Svuota tabella importi e righe salvate (cambio modalità richiede reinserimento)
+  document.getElementById('importi-tbody').innerHTML = '';
+  S.rows = [];
+  S.tuttiGruppi = [];
+}
+
 // ══ Selezione gruppi e modalità XML (sezione visibile in Step 3) ═════
 // Carica i gruppi distinti dal database e costruisce le checkbox di selezione.
 // Chiamata al DOMContentLoaded e dopo aggiornamento anagrafica (validaDb).
 async function caricaGruppiStep2() {
   try {
-    const r = await fetch('api.php?action=gruppi', { credentials: 'same-origin' });
+    const action = S.tipoDistinta === 'BONI' ? 'gruppi_fornitori' : 'gruppi';
+    const r = await fetch('api.php?action=' + action, { credentials: 'same-origin' });
     const d = await r.json();
     S.tuttiGruppi = d.gruppi || [];
     const section = document.getElementById('gruppi-section');
@@ -178,28 +255,39 @@ function getModalitaXml() {
 }
 
 // ══ Step 2: Verifica anagrafica nel DB ════════════════════════════
-// Aggiorna il conteggio dipendenti dal server, poi avanza allo Step 3 se ci sono dipendenti
+// Aggiorna il conteggio (dipendenti o fornitori), poi avanza allo Step 3
 async function validaDb() {
-  const btn = document.getElementById('btn-step2');
+  const btn    = document.getElementById('btn-step2');
+  const isBoni = S.tipoDistinta === 'BONI';
   btn.disabled = true;
   btn.textContent = '⏳ Verifica anagrafica…';
   try {
-    const r = await fetch('api.php?action=conteggio', { credentials: 'same-origin' });
+    const action = isBoni ? 'conteggio_fornitori' : 'conteggio';
+    const r = await fetch('api.php?action=' + action, { credentials: 'same-origin' });
     const d = await r.json();
-    S.nDipendentiDb = d.totale || 0;
-    document.getElementById('db-count').textContent = S.nDipendentiDb;
-    if (S.nDipendentiDb === 0) {
-      alert('Nessun dipendente in anagrafica.\nVai nella pagina Anagrafica per importare i dipendenti prima di procedere.');
+    const n = d.totale || 0;
+    if (isBoni) {
+      S.nFornitoriDb = n;
+      document.getElementById('db-count-boni').textContent = n;
+    } else {
+      S.nDipendentiDb = n;
+      document.getElementById('db-count').textContent = n;
+    }
+    if (n === 0) {
+      const entity = isBoni ? 'fornitore' : 'dipendente';
+      alert(`Nessun ${entity} in anagrafica.\nVai nella pagina Anagrafica per aggiungere i dati prima di procedere.`);
       btn.disabled = false;
       btn.textContent = 'Aggiorna e Continua →';
       return;
     }
-    btn.textContent = 'Continua con ' + S.nDipendentiDb + ' dipendenti →';
+    const entity = isBoni ? 'fornitori' : 'dipendenti';
+    btn.textContent = `Continua con ${n} ${entity} →`;
     await caricaGruppiStep2();
   } catch(e) {
     console.warn('Impossibile aggiornare conteggio DB:', e);
   }
-  if (S.nDipendentiDb > 0) avanzaStep();
+  const n = isBoni ? S.nFornitoriDb : S.nDipendentiDb;
+  if (n > 0) avanzaStep();
   btn.disabled = false;
 }
 
@@ -215,14 +303,16 @@ function switchTab(t) {
   document.getElementById('tab-csv').style.display    = t === 'csv'    ? '' : 'none';
 
   // Ricarica la tabella dal DB quando si passa alla scheda manuale
-  if (t === 'manual' && S.nDipendentiDb > 0) {
+  const dbCount = S.tipoDistinta === 'BONI' ? S.nFornitoriDb : S.nDipendentiDb;
+  if (t === 'manual' && dbCount > 0) {
     caricaDipendentiPerImporti();
   }
 }
 
 // Aggiunge una riga nella tabella importi manuale.
 // fromDb=true → MATR, nome e IBAN readonly (pre-compilati dal DB), solo IMPORTO editabile
-function aggiungiRiga(matr='', nome='', importo='', fromDb=false, iban='') {
+// causale → testo causale per BONI (editabile sempre)
+function aggiungiRiga(matr='', nome='', importo='', fromDb=false, iban='', causale='') {
   const tbody  = document.getElementById('importi-tbody');
   const tr     = document.createElement('tr');
   const roCls  = fromDb ? ' from-db' : '';
@@ -231,15 +321,20 @@ function aggiungiRiga(matr='', nome='', importo='', fromDb=false, iban='') {
   const editBtn = fromDb
     ? `<button class="btn-edit-dip" onclick="apriModaleModificaDip(this.closest('tr'))" title="Modifica anagrafica">✏️</button>`
     : '';
+  const causaleVis = S.tipoDistinta === 'BONI' ? '' : 'display:none;';
+  const nomePh = S.tipoDistinta === 'BONI' ? 'FORNITORE SRL' : 'ROSSI MARIO';
   tr.innerHTML = `
     <td style="text-align:center">${editBtn}</td>
     <td><input type="text" class="matr-inp${roCls}" value="${escH(matr)}" placeholder="1"
          style="width:60px"${roAttr}></td>
-    <td><input type="text" class="nome-inp${roCls}" value="${escH(nome)}" placeholder="ROSSI MARIO"${roAttr}></td>
+    <td><input type="text" class="nome-inp${roCls}" value="${escH(nome)}" placeholder="${nomePh}"${roAttr}></td>
     <td><input type="text" class="iban-inp from-db" value="${escH(iban)}" placeholder="IT…"
          readonly style="font-family:var(--mono);font-size:11px;width:100%"></td>
     <td><input type="text" class="importo-inp" value="${escH(importo)}" placeholder="0.00"
          style="text-align:right"></td>
+    <td class="td-causale" style="${causaleVis}"><input type="text" class="causale-inp"
+         value="${escH(causale)}" placeholder="Fattura n. …" maxlength="140"
+         style="width:100%;min-width:160px"></td>
     <td><button class="btn-del" onclick="this.closest('tr').remove()" title="Rimuovi">✕</button></td>
   `;
   tbody.appendChild(tr);
@@ -252,15 +347,17 @@ async function caricaDipendentiPerImporti() {
   const tbody  = document.getElementById('importi-tbody');
   const gruppi = getGruppiSelezionati();
 
+  const ncols = S.tipoDistinta === 'BONI' ? 7 : 6;
   tbody.innerHTML =
-    '<tr><td colspan="6" style="text-align:center;padding:16px;' +
-    'color:var(--muted)">⏳ Caricamento dipendenti…</td></tr>';
+    `<tr><td colspan="${ncols}" style="text-align:center;padding:16px;` +
+    'color:var(--muted)">⏳ Caricamento…</td></tr>';
 
   try {
+    const action = S.tipoDistinta === 'BONI' ? 'fornitori_importi' : 'dipendenti_importi';
     const qs  = gruppi.length
       ? '&gruppi=' + encodeURIComponent(JSON.stringify(gruppi))
       : '';
-    const r   = await fetch('api.php?action=dipendenti_importi' + qs,
+    const r   = await fetch('api.php?action=' + action + qs,
                             { credentials: 'same-origin' });
     const d   = await r.json();
     const dips = d.dipendenti || [];
@@ -280,7 +377,7 @@ async function caricaDipendentiPerImporti() {
         gruppoCorrente = dip.gruppo;
         const sep = document.createElement('tr');
         sep.className = 'tbl-group-sep';
-        sep.innerHTML = `<td colspan="6">📁 ${escH(dip.gruppo || '—')}</td>`;
+        sep.innerHTML = `<td colspan="${ncols}">📁 ${escH(dip.gruppo || '—')}</td>`;
         tbody.appendChild(sep);
       }
       aggiungiRiga(dip.matr, dip.ragione_sociale, '', true, dip.iban);
@@ -297,7 +394,7 @@ async function caricaDipendentiPerImporti() {
 
 // Legge e raccoglie le righe valide dalla tabella importi manuale.
 // Salta le righe separatore gruppo (.tbl-group-sep) e le righe con MATR vuota.
-// Restituisce array di oggetti { matr, nome, iban, importo }.
+// Restituisce array di oggetti { matr, nome, iban, importo, causale }.
 function leggiRigheTabella() {
   const rows = [];
   document.querySelectorAll('#importi-tbody tr').forEach(tr => {
@@ -306,8 +403,9 @@ function leggiRigheTabella() {
     const nome    = (tr.querySelector('.nome-inp')?.value    || '').trim();
     const iban    = (tr.querySelector('.iban-inp')?.value    || '').trim();
     const importo = parseFloat((tr.querySelector('.importo-inp')?.value || '').replace(',', '.'));
+    const causale = (tr.querySelector('.causale-inp')?.value || '').trim();
     if (matr && !isNaN(importo) && importo > 0) {
-      rows.push({ matr, nome, iban, importo });
+      rows.push({ matr, nome, iban, importo, causale });
     }
   });
   return rows;
@@ -321,10 +419,12 @@ function validaImporti() {
   if (S.importiMode === 'manual') {
     // Scorre ogni riga e controlla che l'importo sia un numero positivo
     let errCount = 0;
+    const isBoni = S.tipoDistinta === 'BONI';
     document.querySelectorAll('#importi-tbody tr').forEach(tr => {
       if (tr.classList.contains('tbl-group-sep')) return;
       const matrInp    = tr.querySelector('.matr-inp');
       const importoInp = tr.querySelector('.importo-inp');
+      const causaleInp = tr.querySelector('.causale-inp');
       if (!matrInp || !importoInp) return;
       if (!matrInp.value.trim()) return; // riga vuota: ignorata
       const v = parseFloat((importoInp.value || '').replace(',', '.'));
@@ -334,11 +434,21 @@ function validaImporti() {
       } else {
         importoInp.classList.remove('importo-err');
       }
+      // Per BONI la causale è obbligatoria per ogni riga
+      if (isBoni && causaleInp) {
+        if (!causaleInp.value.trim()) {
+          causaleInp.classList.add('importo-err');
+          errCount++;
+        } else {
+          causaleInp.classList.remove('importo-err');
+        }
+      }
     });
 
     if (errCount > 0) {
       const s = errCount === 1 ? 'a' : 'e';
-      toastIdx(`❌ ${errCount} rig${s} con importo mancante o zero — completare prima di procedere.`, true);
+      const extra = isBoni ? ' o causale' : '';
+      toastIdx(`❌ ${errCount} rig${s} con importo${extra} mancante o zero — completare prima di procedere.`, true);
       const first = document.querySelector('#importi-tbody .importo-err');
       if (first) first.closest('tr').scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -346,7 +456,8 @@ function validaImporti() {
 
     S.rows = leggiRigheTabella();
     if (S.rows.length === 0) {
-      alert('Inserisci almeno un dipendente con importo valido.');
+      const entity = isBoni ? 'fornitore' : 'dipendente';
+      alert(`Inserisci almeno un ${entity} con importo valido.`);
       return;
     }
   } else {
@@ -365,12 +476,16 @@ function validaImporti() {
 // — tabella dettaglio importi con riga totale (riep-tbody, riep-tfoot)
 // — riga gruppi/modalità XML se presenti gruppi in anagrafica
 function aggiornaRiepilogo() {
+  const isBoni = S.tipoDistinta === 'BONI';
+
   document.getElementById('sum-nome').textContent    = S.config.nome;
   document.getElementById('sum-cuc').textContent     = S.config.cuc;
   document.getElementById('sum-iban').textContent    = S.config.iban;
   document.getElementById('sum-data').textContent    = S.config.data;
   document.getElementById('sum-causale').textContent =
     S.config.causale === 'SALA' ? 'SALA — Stipendi' : 'SUPP — Bonifici';
+  document.getElementById('sum-n-label').textContent =
+    isBoni ? 'Fornitori da pagare' : 'Dipendenti da pagare';
 
   if (S.importiMode === 'manual') {
     const tot = S.rows.reduce((s, r) => s + r.importo, 0);
@@ -393,6 +508,11 @@ function aggiornaRiepilogo() {
       modalita === 'multiplo' ? 'Un XML per gruppo (archivio ZIP)' : 'XML unico';
   }
 
+  // Colonna CAUSALE nella tabella riepilogo
+  document.querySelectorAll('.riep-th-causale, .riep-td-causale').forEach(el => {
+    el.style.display = isBoni ? '' : 'none';
+  });
+
   // Popola tabella riepilogo dettaglio importi
   const riepTbody = document.getElementById('riep-tbody');
   const riepTfoot = document.getElementById('riep-tfoot');
@@ -402,11 +522,15 @@ function aggiornaRiepilogo() {
   if (S.importiMode === 'manual' && S.rows.length > 0) {
     S.rows.forEach(r => {
       const tr = document.createElement('tr');
+      const causaleCell = isBoni
+        ? `<td class="riep-td-causale" style="font-size:12px">${escH(r.causale || '')}</td>`
+        : '';
       tr.innerHTML =
         `<td style="font-family:var(--mono)">${escH(r.matr)}</td>` +
         `<td>${escH(r.nome)}</td>` +
         `<td style="font-family:var(--mono);font-size:11px">${escH(r.iban || '—')}</td>` +
-        `<td style="text-align:right;font-weight:600">${formatEur(r.importo)}</td>`;
+        `<td style="text-align:right;font-weight:600">${formatEur(r.importo)}</td>` +
+        causaleCell;
       riepTbody.appendChild(tr);
     });
     const tot = S.rows.reduce((s, r) => s + r.importo, 0);
@@ -414,10 +538,12 @@ function aggiornaRiepilogo() {
       `<tr class="riep-total">` +
       `<td colspan="3">TOTALE — ${S.rows.length} pagament${S.rows.length === 1 ? 'o' : 'i'}</td>` +
       `<td style="text-align:right">${formatEur(tot)} €</td>` +
+      (isBoni ? '<td class="riep-td-causale"></td>' : '') +
       `</tr>`;
   } else {
+    const colspan = isBoni ? 5 : 4;
     riepTbody.innerHTML =
-      '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">' +
+      `<tr><td colspan="${colspan}" style="text-align:center;color:var(--muted);padding:16px">` +
       'I dati verranno letti dal file CSV durante la generazione.</td></tr>';
   }
 }
@@ -445,18 +571,24 @@ function tornaARiepilogo() {
 // Genera e scarica un file CSV (apribile in Excel) con il riepilogo degli importi.
 // Il BOM UTF-8 (﻿) in testa garantisce la corretta visualizzazione in Excel su Windows.
 function scaricaRiepilogoExcel() {
-  const bom  = '﻿'; // BOM UTF-8 per compatibilità Excel
-  let csv    = 'MATR,RAGIONE SOCIALE,IBAN,IMPORTO\n';
+  const bom    = '﻿'; // BOM UTF-8 per compatibilità Excel
+  const isBoni = S.tipoDistinta === 'BONI';
+  let csv = isBoni
+    ? 'MATR,RAGIONE SOCIALE,IBAN,IMPORTO,CAUSALE\n'
+    : 'MATR,RAGIONE SOCIALE,IBAN,IMPORTO\n';
   S.rows.forEach(r => {
-    // Racchiude il nome tra virgolette doppie ed esegue l'escape interno
-    const nome = '"' + (r.nome  || '').replace(/"/g, '""') + '"';
-    csv += `${r.matr},${nome},${r.iban || ''},${r.importo.toFixed(2)}\n`;
+    const nome = '"' + (r.nome || '').replace(/"/g, '""') + '"';
+    if (isBoni) {
+      const caus = '"' + (r.causale || '').replace(/"/g, '""') + '"';
+      csv += `${r.matr},${nome},${r.iban || ''},${r.importo.toFixed(2)},${caus}\n`;
+    } else {
+      csv += `${r.matr},${nome},${r.iban || ''},${r.importo.toFixed(2)}\n`;
+    }
   });
   if (S.rows.length > 0) {
     const tot = S.rows.reduce((s, r) => s + r.importo, 0);
-    csv += `TOTALE,,,${tot.toFixed(2)}\n`;
+    csv += `TOTALE,,,${tot.toFixed(2)}${isBoni ? ',' : ''}\n`;
   }
-  // Crea un link temporaneo per il download del file CSV
   const a = document.createElement('a');
   a.href     = 'data:text/csv;charset=utf-8,' + encodeURIComponent(bom + csv);
   a.download = 'riepilogo_importi_' + (S.config.data || 'export') + '.csv';
@@ -477,18 +609,26 @@ function generaXml() {
   const gruppi   = getGruppiSelezionati();
   const modalita = getModalitaXml();
 
+  const isBoni = S.tipoDistinta === 'BONI';
+
   const fd = new FormData();
   fd.append('config',     JSON.stringify(S.config));
   fd.append('csrf_token', CSRF);
   fd.append('gruppi',     JSON.stringify(gruppi));
   fd.append('modalita',   modalita);
+  fd.append('tipo',       S.tipoDistinta);
 
   if (S.importiMode === 'csv' && S.csvFile) {
     fd.append('csv', S.csvFile);
   } else {
-    let csvText = 'MATR,RAGIONE_SOCIALE,IMPORTO\n';
+    let csvText = isBoni ? 'MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE\n' : 'MATR,RAGIONE_SOCIALE,IMPORTO\n';
     S.rows.forEach(r => {
-      csvText += `${r.matr},${r.nome},${r.importo.toFixed(2)}\n`;
+      if (isBoni) {
+        const caus = '"' + (r.causale || '').replace(/"/g, '""') + '"';
+        csvText += `${r.matr},${r.nome},${r.importo.toFixed(2)},${caus}\n`;
+      } else {
+        csvText += `${r.matr},${r.nome},${r.importo.toFixed(2)}\n`;
+      }
     });
     fd.append('csv', new Blob([csvText], { type: 'text/csv' }), 'importi.csv');
   }
@@ -898,19 +1038,21 @@ async function apriModaleModificaDip(tr) {
   document.getElementById('povl-dip').classList.add('open');
 
   try {
+    const isBoni  = S.tipoDistinta === 'BONI';
+    const action  = isBoni ? 'singolo_fornitore' : 'singolo';
     const r = await fetch(
-      'api.php?action=singolo&iban=' + encodeURIComponent(_dipModalOldIban),
+      'api.php?action=' + action + '&iban=' + encodeURIComponent(_dipModalOldIban),
       { credentials: 'same-origin' }
     );
     const d = await r.json();
-    if (!d.ok) throw new Error(d.error || 'Dipendente non trovato');
+    if (!d.ok) throw new Error(d.error || 'Voce non trovata');
     const p = d.dipendente;
 
     document.getElementById('dm-iban').value = p.iban              || '';
     document.getElementById('dm-matr').value = p.matr              || '';
     document.getElementById('dm-rs').value   = p.ragione_sociale   || '';
     document.getElementById('dm-rs2').value  = p.ragione_sociale_2 || '';
-    document.getElementById('dm-cp').value   = p.cod_prodotto      || 'STIP';
+    document.getElementById('dm-cp').value   = p.cod_prodotto      || (isBoni ? 'BONI' : 'STIP');
     document.getElementById('dm-ta').value   = p.tipo_anag         || 'E';
     document.getElementById('dm-gr').value   = p.gruppo            || '';
     document.getElementById('dm-bic').value  = p.bic               || '';
@@ -940,7 +1082,7 @@ async function salvaModaleModificaDip() {
   const newNome = document.getElementById('dm-rs').value.trim();
 
   const fd = new FormData();
-  fd.append('action',            'aggiorna');
+  fd.append('action',            S.tipoDistinta === 'BONI' ? 'aggiorna_fornitore' : 'aggiorna');
   fd.append('csrf_token',        CSRF);
   fd.append('old_iban',          _dipModalOldIban);
   fd.append('iban',              newIban);
@@ -1009,6 +1151,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const domani = new Date();
   domani.setDate(domani.getDate() + 1);
   document.getElementById('cfg_data').value = domani.toISOString().split('T')[0];
+  // Inizializza UI in modalità STIP (aggiorna label, colonne, ecc.)
+  setTipoDistinta('STIP');
   // Aggiungi 3 righe vuote nella tabella manuale
   for (let i = 0; i < 3; i++) aggiungiRiga();
   // Carica i profili aziendali (Step 1) e i gruppi (Step 2)

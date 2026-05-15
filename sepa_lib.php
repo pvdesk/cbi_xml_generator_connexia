@@ -111,7 +111,7 @@ class LetturaXls
     public static function leggi(string $path): array
     {
         if (!file_exists($path)) {
-            throw new RuntimeException("File XLS non trovato: $path");
+            throw new RuntimeException("File XLS non trovato.");
         }
 
         // PhpSpreadsheet è richiesto via Composer (vendor/autoload.php)
@@ -202,16 +202,15 @@ class LetturaXls
 
             $matr = $celle[$cMatr] ?? '';
             $nome = $celle[$cNome] ?? '';
-            // Rimuovi spazi dall'IBAN e normalizza in maiuscolo
-            // Remove spaces from IBAN and normalize to uppercase
-            $iban = preg_replace('/\s+/', '', strtoupper($celle[$cIban] ?? ''));
 
-            // Salta righe vuote o con IBAN non conforme al formato CBI
-            // Skip empty rows or rows with non-conforming IBAN format
-            if ($matr === '' || $nome === '' || $iban === '') {
+            if ($matr === '' || $nome === '') {
                 continue;
             }
-            if (!preg_match('/^[A-Z]{2}[0-9]{2}[A-Z0-9]{1,30}$/', $iban)) {
+
+            // Valida IBAN con checksum MOD-97 (ISO 7064); salta la riga se non valido
+            // Validate IBAN with MOD-97 checksum (ISO 7064); skip row if invalid
+            $iban = validaIban($celle[$cIban] ?? '');
+            if ($iban === false) {
                 continue;
             }
 
@@ -274,7 +273,7 @@ class LetturaCsv
     public static function leggi(string $path): array
     {
         if (!file_exists($path)) {
-            throw new RuntimeException("File CSV non trovato: $path");
+            throw new RuntimeException("File CSV non trovato.");
         }
 
         $contenuto = file_get_contents($path);
@@ -307,6 +306,7 @@ class LetturaCsv
         $colMatr    = array_search('MATR',            $header, true);
         $colNome    = array_search('RAGIONE_SOCIALE',  $header, true);
         $colImporto = array_search('IMPORTO',          $header, true);
+        $colCausale = array_search('CAUSALE',          $header, true);
 
         if ($colMatr === false) {
             throw new RuntimeException(
@@ -348,6 +348,7 @@ class LetturaCsv
                 'matr'            => $matr,
                 'ragione_sociale' => $nome,
                 'importo'         => $importo,
+                'causale'         => ($colCausale !== false) ? trim($cols[$colCausale] ?? '') : '',
             ];
         }
 
@@ -382,7 +383,10 @@ class LetturaCsv
             $conts[$s] = substr_count($riga, $s);
         }
         arsort($conts);
-        return (string) array_key_first($conts);
+        $best = array_key_first($conts);
+        // Se nessun separatore è presente nella riga, usa la virgola come default
+        // If no separator is found in the row, default to comma
+        return ($best !== null && $conts[$best] > 0) ? (string) $best : ',';
     }
 
     /**
@@ -408,15 +412,22 @@ class LetturaCsv
             return null;
         }
 
-        // Pattern europeo: gruppi di 3 cifre con punto, decimali con virgola
-        // European pattern: groups of 3 digits with dot, decimals with comma
-        if (preg_match('/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/', $val)) {
-            $val = str_replace(['.', ','], ['', '.'], $val);
-        } else {
-            // Anglosassone: le virgole sono separatori di migliaia (da rimuovere)
-            // Anglo-Saxon: commas are thousands separators (to be removed)
-            $val = str_replace(',', '', $val);
+        $hasDot   = str_contains($val, '.');
+        $hasComma = str_contains($val, ',');
+        if ($hasDot && $hasComma) {
+            // Entrambi presenti: l'ultimo separatore indica il decimale
+            // Both present: the rightmost separator is the decimal one
+            if (strrpos($val, ',') > strrpos($val, '.')) {
+                $val = str_replace(['.', ','], ['', '.'], $val);   // europeo
+            } else {
+                $val = str_replace(',', '', $val);                  // anglosassone
+            }
+        } elseif ($hasComma) {
+            // Solo virgola: è il separatore decimale (formato europeo senza migliaia)
+            // Comma only: it is the decimal separator (European format without thousands)
+            $val = str_replace(',', '.', $val);
         }
+        // Solo punto o nessun separatore: lascia invariato / dot-only or bare integer: leave as-is
 
         $f = filter_var($val, FILTER_VALIDATE_FLOAT);
         return ($f === false) ? null : $f;
@@ -460,12 +471,13 @@ class LetturaDb
      *                      Array indexed by MATR, same structure as LetturaXls
      * @throws RuntimeException Se l'anagrafica è vuota o il gruppo non ha dipendenti
      */
-    public static function leggi(PDO $pdo, array $gruppi = []): array
+    public static function leggi(PDO $pdo, array $gruppi = [], string $tabella = 'dipendenti'): array
     {
+        $tabella  = in_array($tabella, ['dipendenti', 'fornitori'], true) ? $tabella : 'dipendenti';
         $baseSql  = "SELECT matr, ragione_sociale AS nome, iban,
                             ragione_sociale_2, cod_prodotto, tipo_anag,
                             gruppo, bic, mod_pagamento, note
-                     FROM dipendenti";
+                     FROM `$tabella`";
         $orderSql = "ORDER BY CAST(matr AS UNSIGNED), matr";
 
         if (empty($gruppi)) {
@@ -499,9 +511,11 @@ class LetturaDb
         }
 
         if (empty($risultato)) {
+            $entita = $tabella === 'fornitori' ? 'fornitore' : 'dipendente';
+            $pagina = $tabella === 'fornitori' ? 'Anagrafica Fornitori' : 'Anagrafica';
             throw new RuntimeException(
-                "Nessun dipendente trovato in anagrafica.\n" .
-                "Importare prima i dipendenti tramite la pagina Anagrafica."
+                "Nessun {$entita} trovato in anagrafica.\n" .
+                "Importare prima i dati tramite la pagina {$pagina}."
             );
         }
 
@@ -622,7 +636,8 @@ class SepaXmlGenerator
         // Timestamp with timezone (e.g. "2025-06-15T14:30:00+02:00")
         $creDt = $now->format('Y-m-d\TH:i:s') . $now->format('P');
         $nTx   = count($dipendenti);
-        $tot   = array_sum(array_column($dipendenti, 'importo'));
+        // Somma in centesimi interi per evitare errori di precisione float
+        $tot   = array_reduce($dipendenti, fn($c, $d) => $c + (int)round($d['importo'] * 100), 0) / 100;
         // Mese di riferimento per la causale (appare sull'estratto del dipendente)
         // Reference month for the reason (appears on employee's bank statement)
         $mese  = (new DateTimeImmutable($this->cfg['data_esec']))->format('Y-m');
@@ -671,9 +686,11 @@ class SepaXmlGenerator
         // Contenitore del blocco di pagamento (un solo blocco = batch unico)
         // Payment block container (single block = single batch debit)
         $pmt = $this->ap($dom, $root, 'PmtInf');
-        $this->tx($dom, $pmt, 'PmtInfId',  $msgId);          // Riusa l'ID messaggio / Reuses message ID
-        $this->tx($dom, $pmt, 'PmtMtd',    'TRA');           // TRA = Credit Transfer / Credit Transfer
-        $this->tx($dom, $pmt, 'BtchBookg', 'true');          // Un solo addebito sul c/c aziendale
+        $this->tx($dom, $pmt, 'PmtInfId',  $msgId);
+        $this->tx($dom, $pmt, 'PmtMtd',    'TRA');
+        $this->tx($dom, $pmt, 'BtchBookg', 'true');
+        $this->tx($dom, $pmt, 'NbOfTxs',   (string)$nTx);
+        $this->tx($dom, $pmt, 'CtrlSum',   $this->fmtAmt($tot));
                                                               // Single debit on company account
 
         // PmtTpInf — Payment Type Information
@@ -681,9 +698,6 @@ class SepaXmlGenerator
         $this->tx($dom, $pti, 'InstrPrty', 'NORM');          // Priorità normale / Normal priority
         $this->tx($dom, $this->ap($dom, $pti, 'SvcLvl'), 'Cd', 'SEPA'); // Livello servizio SEPA / SEPA service level
         if ($isV01) {
-            // v00.04.01: LclInstrm obbligatorio prima di CtgyPurp (schema CBI richiede la sequenza)
-            // COR1 = SEPA Credit Transfer ordinario (non istantaneo)
-            $this->tx($dom, $this->ap($dom, $pti, 'LclInstrm'), 'Cd', 'COR1');
             // v00.04.01: CtgyPurp (categoria scopo) a livello di PmtInf
             $this->tx($dom, $this->ap($dom, $pti, 'CtgyPurp'), 'Cd', $this->cfg['causale']);
         }
@@ -710,14 +724,13 @@ class SepaXmlGenerator
         );
 
         // DbtrAgt — Banca del debitore identificata tramite ABI CBI
-        // DbtrAgt — Debtor's bank identified via CBI ABI code
-        $this->tx($dom,
-            $this->ap($dom,
-                $this->ap($dom, $this->ap($dom, $pmt, 'DbtrAgt'), 'FinInstnId'),
-                'ClrSysMmbId'
-            ),
-            'MmbId', $this->cfg['abi_az']
+        // ClrSysId ITNCC = Italian National Clearing Code (obbligatorio per identificare circuito CBI)
+        $clrSysMmbId = $this->ap($dom,
+            $this->ap($dom, $this->ap($dom, $pmt, 'DbtrAgt'), 'FinInstnId'),
+            'ClrSysMmbId'
         );
+        $this->tx($dom, $this->ap($dom, $clrSysMmbId, 'ClrSysId'), 'Cd', 'ITNCC');
+        $this->tx($dom, $clrSysMmbId, 'MmbId', $this->cfg['abi_az']);
 
         // ChrgBr = SLEV: "Shared Expenses Level" — obbligatorio per SEPA SCT
         // ChrgBr = SLEV: "Shared Expenses Level" — mandatory for SEPA Credit Transfer
@@ -773,15 +786,12 @@ class SepaXmlGenerator
                 'IBAN', $dip['iban']
             );
 
-            // RmtInf/Ustrd — Causale libera (max 140 caratteri SEPA)
-            // RmtInf/Ustrd — Free text reason (max 140 SEPA characters)
-            // Formato: "[Descrizione] [YYYY-MM]", es. "Stipendio 2025-06"
-            // Format: "[Description] [YYYY-MM]", e.g. "Stipendio 2025-06"
-            $this->tx($dom,
-                $this->ap($dom, $tx, 'RmtInf'),
-                'Ustrd',
-                $this->sepaStr($this->cfg['descr'] . ' ' . $mese, 140)
-            );
+            // RmtInf/Ustrd: per BONI usa la causale per riga; per STIP usa la causale globale
+            $causaleRiga = trim($dip['causale_riga'] ?? '');
+            $causaleText = $causaleRiga !== ''
+                ? $this->sepaStr($causaleRiga, 140)
+                : $this->sepaStr($this->cfg['descr'] . ' ' . $mese, 140);
+            $this->tx($dom, $this->ap($dom, $tx, 'RmtInf'), 'Ustrd', $causaleText);
         }
 
         $xml = $dom->saveXML();
@@ -948,9 +958,10 @@ class SepaGenerator
         string $pathCsv,
         string $pathOutput,
         array  $config,
-        array  $gruppi = []
+        array  $gruppi  = [],
+        string $tabella = 'dipendenti'
     ): array {
-        $anagrafica = LetturaDb::leggi($pdo, $gruppi);
+        $anagrafica = LetturaDb::leggi($pdo, $gruppi, $tabella);
         return self::generaDaAnagrafica($anagrafica, $pathCsv, $pathOutput, $config);
     }
 
@@ -996,10 +1007,9 @@ class SepaGenerator
             $dipendenti[] = [
                 'nome'            => $ana['nome'],
                 'iban'            => $ana['iban'],
-                // ragione_sociale dal CSV può sovrascrivere il nome in anagrafica
-                // ragione_sociale from CSV can override the registry name
                 'ragione_sociale' => $imp['ragione_sociale'],
                 'importo'         => $imp['importo'],
+                'causale_riga'    => $imp['causale'] ?? '',
             ];
         }
 
@@ -1018,14 +1028,14 @@ class SepaGenerator
             $avvisi[] = 'Matricole nel CSV senza anagrafica: ' . implode(', ', $nonInAna);
         }
         if (!empty($nonInCsv)) {
-            $avvisi[] = 'Dipendenti in anagrafica non nel CSV (non pagati): ' . implode(', ', $nonInCsv);
+            $avvisi[] = 'Voci in anagrafica non nel CSV (non pagate): ' . implode(', ', $nonInCsv);
         }
 
-        // Se dopo il join non ci sono dipendenti da pagare, errore bloccante
-        // If after the join there are no employees to pay, blocking error
+        // Se dopo il join non ci sono voci da pagare, errore bloccante
+        // If after the join there are no entries to pay, blocking error
         if (empty($dipendenti)) {
             throw new RuntimeException(
-                "Nessun dipendente da pagare dopo il join anagrafica + CSV.\n" .
+                "Nessuna voce da pagare dopo il join anagrafica + CSV.\n" .
                 "Verificare che le matricole nel CSV corrispondano a quelle in anagrafica.\n" .
                 (empty($avvisi) ? '' : implode("\n", $avvisi))
             );
@@ -1043,7 +1053,7 @@ class SepaGenerator
 
         return [
             'nTx'    => count($dipendenti),
-            'totale' => array_sum(array_column($dipendenti, 'importo')),
+            'totale' => round(array_sum(array_column($dipendenti, 'importo')), 2),
             'avvisi' => $avvisi,
         ];
     }

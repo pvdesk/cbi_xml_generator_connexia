@@ -703,6 +703,152 @@ if ($action === 'elimina_profilo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 
+// ══════════════════════════════════════════════════════════════════════════════
+//  FORNITORI — stesso schema di dipendenti, tabella `fornitori`
+// ══════════════════════════════════════════════════════════════════════════════
+
+// Crea la tabella fornitori al primo accesso (idempotente)
+if (str_contains($action, 'fornitore') || str_contains($action, 'fornitori')) {
+    migraFornitori($pdo);
+}
+
+if ($action === 'lista_fornitori' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $q      = trim($_GET['q'] ?? '');
+    $gruppo = trim($_GET['gruppo'] ?? '');
+    $page   = max(1, (int)($_GET['page'] ?? 1));
+    $per    = 50;
+    $off    = ($page - 1) * $per;
+    $conditions = []; $params = [];
+    if ($q !== '') {
+        $like = '%' . str_replace(['%','_','\\'], ['\\%','\\_','\\\\'], $q) . '%';
+        $conditions[] = '(ragione_sociale LIKE :q OR matr LIKE :q2 OR iban LIKE :q3)';
+        $params[':q'] = $like; $params[':q2'] = $like; $params[':q3'] = $like;
+    }
+    if ($gruppo !== '') { $conditions[] = 'gruppo = :gruppo'; $params[':gruppo'] = $gruppo; }
+    $where = !empty($conditions) ? 'WHERE ' . implode(' AND ', $conditions) : '';
+    $stmt = $pdo->prepare(
+        "SELECT iban, matr, ragione_sociale, ragione_sociale_2,
+                cod_prodotto, tipo_anag, gruppo, bic, mod_pagamento, note,
+                DATE_FORMAT(updated_at,'%d/%m/%Y %H:%i') AS aggiornato
+         FROM fornitori $where ORDER BY CAST(matr AS UNSIGNED), matr LIMIT :lim OFFSET :off"
+    );
+    foreach ($params as $k => $v) $stmt->bindValue($k, $v);
+    $stmt->bindValue(':lim', $per, PDO::PARAM_INT);
+    $stmt->bindValue(':off', $off, PDO::PARAM_INT);
+    $stmt->execute();
+    $rows = $stmt->fetchAll();
+    $totStmt = $pdo->prepare("SELECT COUNT(*) FROM fornitori $where");
+    foreach ($params as $k => $v) $totStmt->bindValue($k, $v);
+    $totStmt->execute();
+    jsonOk(['dipendenti' => $rows, 'totale' => (int)$totStmt->fetchColumn(), 'pagina' => $page, 'per_pagina' => $per]);
+}
+
+if ($action === 'conteggio_fornitori' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    jsonOk(['totale' => (int)$pdo->query("SELECT COUNT(*) FROM fornitori")->fetchColumn()]);
+}
+
+if ($action === 'singolo_fornitore' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $iban = validaIban(trim($_GET['iban'] ?? ''));
+    if (!$iban) jsonErr('IBAN non valido.');
+    $stmt = $pdo->prepare("SELECT * FROM fornitori WHERE iban = ?");
+    $stmt->execute([$iban]);
+    $row = $stmt->fetch();
+    if (!$row) jsonErr('Fornitore non trovato.', 404);
+    jsonOk(['dipendente' => $row]);
+}
+
+if ($action === 'fornitori_importi' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $rawGruppi = trim($_GET['gruppi'] ?? '');
+    try { $gruppi = $rawGruppi !== '' ? json_decode($rawGruppi, true, 512, JSON_THROW_ON_ERROR) : []; }
+    catch (\JsonException) { $gruppi = []; }
+    if (!is_array($gruppi)) $gruppi = [];
+    $gruppi = array_values(array_filter(
+        array_map(fn($g) => substr(strip_tags(trim((string)$g)), 0, 35), $gruppi),
+        fn($g) => $g !== ''
+    ));
+    if (empty($gruppi)) {
+        $stmt = $pdo->query("SELECT matr, ragione_sociale, iban, gruppo FROM fornitori ORDER BY gruppo, CAST(matr AS UNSIGNED), matr LIMIT 2000");
+    } else {
+        $ph = implode(',', array_fill(0, count($gruppi), '?'));
+        $stmt = $pdo->prepare("SELECT matr, ragione_sociale, iban, gruppo FROM fornitori WHERE gruppo IN ($ph) ORDER BY gruppo, CAST(matr AS UNSIGNED), matr LIMIT 2000");
+        $stmt->execute(array_values($gruppi));
+    }
+    jsonOk(['dipendenti' => $stmt->fetchAll()]);
+}
+
+if ($action === 'stats_fornitori' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $n = (int)$pdo->query("SELECT COUNT(*) FROM fornitori")->fetchColumn();
+    jsonOk(['totale' => $n, 'boni' => $n]);
+}
+
+if ($action === 'gruppi_fornitori' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $stmt = $pdo->query("SELECT DISTINCT gruppo FROM fornitori WHERE gruppo != '' ORDER BY gruppo");
+    jsonOk(['gruppi' => $stmt->fetchAll(PDO::FETCH_COLUMN)]);
+}
+
+if ($action === 'aggiungi_fornitore' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $data = validaDipendente($_POST);
+    if (!empty($data['errori'])) jsonErr(implode('; ', $data['errori']));
+    $check = $pdo->prepare("SELECT COUNT(*) FROM fornitori WHERE iban = ?");
+    $check->execute([$data['iban']]);
+    if ((int)$check->fetchColumn() > 0) jsonErr('IBAN già presente in anagrafica fornitori.');
+    $check2 = $pdo->prepare("SELECT COUNT(*) FROM fornitori WHERE matr = ?");
+    $check2->execute([$data['matr']]);
+    if ((int)$check2->fetchColumn() > 0) jsonErr('Codice fornitore già presente in anagrafica.');
+    $pdo->prepare(
+        "INSERT INTO fornitori (iban,matr,ragione_sociale,ragione_sociale_2,cod_prodotto,tipo_anag,gruppo,bic,mod_pagamento,note)
+         VALUES (:iban,:matr,:rs,:rs2,:cp,:ta,:gr,:bic,:mp,:note)"
+    )->execute([
+        ':iban'=>$data['iban'],':matr'=>$data['matr'],':rs'=>$data['ragione_sociale'],
+        ':rs2'=>$data['ragione_sociale_2'],':cp'=>$data['cod_prodotto'],':ta'=>$data['tipo_anag'],
+        ':gr'=>$data['gruppo'],':bic'=>$data['bic'],':mp'=>$data['mod_pagamento'],':note'=>$data['note'],
+    ]);
+    logActivity('fornitore_aggiunto', "MATR {$data['matr']} — {$data['ragione_sociale']}");
+    jsonOk(['messaggio' => 'Fornitore aggiunto con successo.']);
+}
+
+if ($action === 'aggiorna_fornitore' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $oldIban = validaIban(trim($_POST['old_iban'] ?? ''));
+    if (!$oldIban) jsonErr('IBAN originale non valido.');
+    $exists = $pdo->prepare("SELECT COUNT(*) FROM fornitori WHERE iban = ?");
+    $exists->execute([$oldIban]);
+    if ((int)$exists->fetchColumn() === 0) jsonErr('Fornitore non trovato.');
+    $data = validaDipendente($_POST);
+    if (!empty($data['errori'])) jsonErr(implode('; ', $data['errori']));
+    if ($data['iban'] !== $oldIban) {
+        $check = $pdo->prepare("SELECT COUNT(*) FROM fornitori WHERE iban = ? AND iban != ?");
+        $check->execute([$data['iban'], $oldIban]);
+        if ((int)$check->fetchColumn() > 0) jsonErr('Il nuovo IBAN è già presente per un altro fornitore.');
+    }
+    $check2 = $pdo->prepare("SELECT COUNT(*) FROM fornitori WHERE matr = ? AND iban != ?");
+    $check2->execute([$data['matr'], $oldIban]);
+    if ((int)$check2->fetchColumn() > 0) jsonErr('Il codice fornitore è già assegnato a un altro fornitore.');
+    $pdo->prepare(
+        "UPDATE fornitori SET iban=:iban,matr=:matr,ragione_sociale=:rs,ragione_sociale_2=:rs2,
+         cod_prodotto=:cp,tipo_anag=:ta,gruppo=:gr,bic=:bic,mod_pagamento=:mp,note=:note WHERE iban=:old_iban"
+    )->execute([
+        ':iban'=>$data['iban'],':matr'=>$data['matr'],':rs'=>$data['ragione_sociale'],
+        ':rs2'=>$data['ragione_sociale_2'],':cp'=>$data['cod_prodotto'],':ta'=>$data['tipo_anag'],
+        ':gr'=>$data['gruppo'],':bic'=>$data['bic'],':mp'=>$data['mod_pagamento'],
+        ':note'=>$data['note'],':old_iban'=>$oldIban,
+    ]);
+    logActivity('fornitore_aggiornato', "MATR {$data['matr']} — {$data['ragione_sociale']}");
+    jsonOk(['messaggio' => 'Fornitore aggiornato con successo.']);
+}
+
+if ($action === 'elimina_fornitore' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $iban = validaIban(trim($_POST['iban'] ?? ''));
+    if (!$iban) jsonErr('IBAN non valido.');
+    $info = $pdo->prepare("SELECT matr, ragione_sociale FROM fornitori WHERE iban = ?");
+    $info->execute([$iban]);
+    $fInfo = $info->fetch();
+    $stmt = $pdo->prepare("DELETE FROM fornitori WHERE iban = ?");
+    $stmt->execute([$iban]);
+    if ($stmt->rowCount() === 0) jsonErr('Fornitore non trovato.', 404);
+    logActivity('fornitore_eliminato', $fInfo ? "MATR {$fInfo['matr']} — {$fInfo['ragione_sociale']}" : "IBAN: $iban");
+    jsonOk(['messaggio' => 'Fornitore eliminato.']);
+}
+
 // ── Azione non riconosciuta / Unrecognized action ─────────────────────────────
 jsonErr('Azione non riconosciuta.', 404);
 
