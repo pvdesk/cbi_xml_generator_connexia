@@ -1,0 +1,16 @@
+PROVA XML UNICREDIT.xml versione 00.
+
+Parsing error: org.xml.sax.SAXParseException: cvc-complex-type.2.4.a: È stato rilevato contenuto non valido che inizia con l'elemento 'CtgyPurp'. È previsto uno di '{"urn:CBI:xsd:CBIPaymentRequest.00.04.01":LclInstrm}'.; line number: 29; column number: 17.
+File scartato.
+Le distinte contenute nel file PROVA XML UNICREDIT.xml presentano delle anomalie o errori bloccanti.
+Il file viene quindi scartato.
+
+File xml unicredi old.xml
+----------------------------------------------------------------------------
+Parsing error: org.xml.sax.SAXParseException: cvc-complex-type.2.4.a: È stato rilevato contenuto non valido che inizia con l'elemento 'CtgyPurp'. È previsto uno di '{"urn:CBI:xsd:CBIPaymentRequest.00.04.00":LclInstrm}'.; line number: 29; column number: 17.
+File scartato.
+Parsing error: org.xml.sax.SAXParseException: cvc-type.3.1.2: L'elemento 'ReqdExctnDt' è un tipo semplice, quindi non deve avere alcuna voce di informazione elemento [secondario].; line number: 35; column number: 19.
+Parsing error: org.xml.sax.SAXParseException: cvc-datatype-valid.1.2.1: '' non è un valore valido per 'date'.; line number: 35; column number: 19.
+Parsing error: org.xml.sax.SAXParseException: cvc-type.3.1.3: Il valore '' dell'elemento 'ReqdExctnDt' non è valido.; line number: 35; column number: 19.
+Le distinte contenute nel file File xml unicredi old.xml presentano delle anomalie o errori bloccanti.
+Il file viene quindi scartato.

@@ -1,0 +1,32 @@
+# ── Credenziali e configurazione locale ──────────────────────────────
+config.php
+
+# ── File temporanei e output ─────────────────────────────────────────
+tmp/
+*.xml
+*.zip
+
+# ── Dipendenze PHP (Composer) ────────────────────────────────────────
+vendor/
+
+# ── Sistemi operativi ────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Editor / IDE ─────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── PHP runtime ──────────────────────────────────────────────────────
+*.log
+php_errorlog
+
+# ── Documentazione tecnica interna (non pubblicare su GitHub) ────────
+MANUALE_TECNICO.md
+MANUALE.md
+PROVA XML UNICREDIT.xml
+File xml unicredit old.xml

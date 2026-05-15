@@ -1,0 +1,22 @@
+{
+  "name": "sepa-cbi/generator",
+  "description": "Generatore XML SEPA CBI v.00.04.01 per bonifici e stipendi",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.1",
+    "phpoffice/phpspreadsheet": "^3.0"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true,
+    "secure-http": true
+  },
+  "repositories": [
+    {
+      "name": "packagist",
+      "type": "composer",
+      "url": "https://packagist.org"
+    }
+  ]
+}
