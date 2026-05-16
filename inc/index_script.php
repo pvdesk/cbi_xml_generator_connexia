@@ -416,6 +416,13 @@ function leggiRigheTabella() {
 // Se ci sono errori, mostra il toast e blocca la navigazione.
 // Modalità CSV: verifica solo che un file sia stato selezionato.
 function validaImporti() {
+  // Verifica che i parametri aziendali (Step 1) siano stati salvati
+  if (!S.config.nome || !S.config.cuc || !S.config.iban) {
+    alert('Completare prima i Parametri Aziendali nello Step 1 (CUC, Ragione Sociale, IBAN).');
+    goStep(1);
+    return;
+  }
+
   if (S.importiMode === 'manual') {
     // Scorre ogni riga e controlla che l'importo sia un numero positivo
     let errCount = 0;
@@ -478,10 +485,10 @@ function validaImporti() {
 function aggiornaRiepilogo() {
   const isBoni = S.tipoDistinta === 'BONI';
 
-  document.getElementById('sum-nome').textContent    = S.config.nome;
-  document.getElementById('sum-cuc').textContent     = S.config.cuc;
-  document.getElementById('sum-iban').textContent    = S.config.iban;
-  document.getElementById('sum-data').textContent    = S.config.data;
+  document.getElementById('sum-nome').textContent    = S.config.nome || '—';
+  document.getElementById('sum-cuc').textContent     = S.config.cuc  || '—';
+  document.getElementById('sum-iban').textContent    = S.config.iban || '—';
+  document.getElementById('sum-data').textContent    = S.config.data || '—';
   document.getElementById('sum-causale').textContent =
     S.config.causale === 'SALA' ? 'SALA — Stipendi' : 'SUPP — Bonifici';
   document.getElementById('sum-n-label').textContent =
