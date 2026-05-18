@@ -25,7 +25,7 @@ Supporta sia i pagamenti stipendi (**STIP**) ai dipendenti sia i bonifici fornit
 ## 1. Requisiti / Requirements
 
 | Componente | Versione minima |
-|---|---|
+| --- | --- |
 | PHP | 8.1+ |
 | MySQL / MariaDB | 5.7+ / 10.3+ |
 | Web server | Apache 2.4+ (con mod_rewrite) o Nginx |
@@ -79,7 +79,7 @@ CREATE DATABASE sepa_cbi CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 Apri nel browser:
 
-```
+```text
 http://localhost/cbi_xml_generator/setup_db.php
 ```
 
@@ -111,9 +111,11 @@ Vai su `http://localhost/cbi_xml_generator/login.php` e accedi con:
 - **Password:** quella generata al setup
 
 Per cambiare la password:
+
 ```php
 echo password_hash('NuovaPassword123!', PASSWORD_BCRYPT, ['cost' => 12]);
 ```
+
 Poi aggiornare il campo `password_hash` nella tabella `utenti`.
 
 ---
@@ -206,14 +208,16 @@ Il wizard mostra il conteggio della tabella corretta (dipendenti o fornitori) e 
 | CAUSALE | Testo libero visibile sul c/c del fornitore (max 140 car.) |
 
 **Formato CSV — STIP:**
-```
+
+```csv
 MATR,RAGIONE_SOCIALE,IMPORTO
 1,ROSSI MARIO,2500.00
 2,BIANCHI LAURA,1800.50
 ```
 
 **Formato CSV — BONI:**
-```
+
+```csv
 MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE
 F001,FORNITORE SRL,1200.00,Fattura n. 123/2026
 F002,SERVIZI SNC,850.50,Fattura n. 124/2026
@@ -262,19 +266,22 @@ A: No. STIP e BONI sono distinte separate. Genera un XML per i dipendenti e uno 
 A: Sì. In modalità BONI il wizard blocca la navigazione se una riga ha la causale vuota.
 
 **Q: Come aggiungo un nuovo utente?**  
-A: Direttamente nel database:
+A: Usa la pagina **Gestione Utenti** (`utenti.php`), accessibile solo con ruolo `admin`. Inserisci email e nome, il sistema genera una password casuale e la invia per email all'utente. In alternativa, direttamente nel database:
 
 ```sql
-INSERT INTO utenti (email, nome, password_hash, attivo)
+INSERT INTO utenti (email, nome, ruolo, password_hash, attivo)
 VALUES (
-  'nuovo@azienda.it', 'Nome Utente',
+  'nuovo@azienda.it', 'Nome Utente', 'operatore',
   -- genera con: php -r "echo password_hash('Password123!', PASSWORD_BCRYPT, ['cost'=>12]);"
   '$2y$12$...', 1
 );
 ```
 
 **Q: Come disabilito un utente?**  
-A: `UPDATE utenti SET attivo = 0 WHERE email = 'utente@azienda.it';`
+A: Usa la pagina **Gestione Utenti** (`utenti.php`) → pulsante "Disabilita". Oppure via database: `UPDATE utenti SET attivo = 0 WHERE email = 'utente@azienda.it';`
+
+**Q: Come cambio la mia password?**  
+A: Usa la pagina **Cambia Password** (`cambia_password.php`), accessibile dal menu in alto. Richiede la password attuale e la nuova (minimo 8 caratteri).
 
 **Q: Dove si trovano i log delle attività?**  
 A: Nella tabella `activity_log`. Ogni azione (login, generazione XML, modifica anagrafica) viene registrata con timestamp e IP.
