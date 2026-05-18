@@ -242,7 +242,8 @@ Se hai più gruppi, puoi scegliere **"Un file per gruppo"**: viene scaricato un 
 | XSS | `htmlspecialchars()` su ogni output HTML |
 | File temporanei | Cartella `tmp/` protetta da `.htaccess` |
 | Timeout sessione | 8 ore di inattività |
-| Gestione utenti | Solo via database — nessuna UI pubblica |
+| Ruoli utente | `admin` (accesso totale) e `operatore` (accesso standard) |
+| Gestione utenti | UI admin su `utenti.php` (solo per ruolo `admin`) |
 
 ---
 
