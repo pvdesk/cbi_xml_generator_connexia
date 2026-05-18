@@ -1,4 +1,11 @@
 <?php
+declare(strict_types=1);
+
+// Impedisce che notice/warning PHP vengano scritti nell'output XML
+ini_set('display_errors', '0');
+// Output buffering: cattura qualsiasi output imprevisto prima di inviare il file
+ob_start();
+
 /**
  * processa.php — Backend AJAX per la generazione XML SEPA CBI
  *                AJAX backend for SEPA CBI XML generation
@@ -50,8 +57,6 @@
  *   7. Pulizia file temporanei (inclusi file sepa_* vecchi > 1 ora)
  *   8. Header HTTP + streaming file al browser
  */
-
-declare(strict_types=1);
 
 // ── 1. Autenticazione ─────────────────────────────────────────────────────────
 // Richiede sessione attiva; redirige a login.php se non autenticato
@@ -327,7 +332,7 @@ if ($doZip) {
 
     // ── 7. Pulizia file sepa_* più vecchi di 1 ora ────────────────────────────
     // Clean up sepa_* files older than 1 hour
-    foreach (glob($tmpDir . '/sepa_*') as $f) {
+    foreach (glob($tmpDir . '/sepa_*') ?: [] as $f) {
         if (is_file($f) && filemtime($f) < time() - 3600) @unlink($f);
     }
 
@@ -347,12 +352,13 @@ if ($doZip) {
 
     // ── 8. Header HTTP + streaming ZIP al browser ─────────────────────────────
     // HTTP headers + stream ZIP to browser
-    header('Content-Type: application/zip');
-    header('Content-Disposition: attachment; filename="' . $fileName . '"');
-    header('Content-Length: ' . strlen($zipContent));
     logActivity('genera_xml_multi',
         "$totNTx transazioni, totale €" . number_format($totTot, 2, ',', '.') . ", file: $fileName"
     );
+    ob_end_clean();  // Scarta qualsiasi output imprevisto accumulato nel buffer
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $fileName . '"');
+    header('Content-Length: ' . strlen($zipContent));
     header('X-NbOfTxs: ' . $totNTx);
     header('X-CtrlSum: ' . number_format($totTot, 2, ',', '.'));
     header('X-FileName: ' . $fileName);
@@ -392,7 +398,7 @@ try {
 
 // ── 7. Pulizia file temporanei vecchi ─────────────────────────────────────────
 // Clean up old temporary files
-foreach (glob($tmpDir . '/sepa_*') as $f) {
+foreach (glob($tmpDir . '/sepa_*') ?: [] as $f) {
     if (is_file($f) && filemtime($f) < time() - 3600) @unlink($f);
 }
 
@@ -428,6 +434,7 @@ $fileName = 'SEPA_CBI_' . $mese . '_' . strtoupper($config['causale']) . '.xml';
 // ── 8. Header HTTP + streaming XML al browser ─────────────────────────────────
 // HTTP headers + stream XML to browser
 logActivity('genera_xml', "$nTx transazioni, totale €$tot, file: $fileName");
+ob_end_clean();  // Scarta qualsiasi output imprevisto accumulato nel buffer
 header('Content-Type: application/xml; charset=utf-8');
 header('Content-Disposition: attachment; filename="' . $fileName . '"');
 header('Content-Length: ' . strlen($xmlContent));

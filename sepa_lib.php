@@ -301,7 +301,7 @@ class LetturaCsv
 
         // Leggi intestazione in maiuscolo per confronto case-insensitive
         // Read header in uppercase for case-insensitive comparison
-        $header = array_map(fn($h) => strtoupper(trim($h)), str_getcsv($righe[0], $sep));
+        $header = array_map(fn($h) => strtoupper(trim($h)), str_getcsv($righe[0], $sep, '"', ''));
 
         $colMatr    = array_search('MATR',            $header, true);
         $colNome    = array_search('RAGIONE_SOCIALE',  $header, true);
@@ -328,7 +328,7 @@ class LetturaCsv
             if (trim($riga) === '') {
                 continue;
             }
-            $cols = str_getcsv($riga, $sep);
+            $cols = str_getcsv($riga, $sep, '"', '');
 
             $matr    = trim($cols[$colMatr]    ?? '');
             $nome    = ($colNome !== false) ? trim($cols[$colNome] ?? '') : '';
@@ -627,14 +627,15 @@ class SepaXmlGenerator
         }
 
         // ── Dati statistici di testa ────────────────────────────────────────
-        $now   = new DateTimeImmutable();
+        // Usa sempre la timezone italiana (CET/CEST) indipendentemente dal fuso del server,
+        // come richiesto dalle banche italiane sul circuito CBI.
+        $now   = new DateTimeImmutable('now', new DateTimeZone('Europe/Rome'));
         // Suffisso micro-tempo per garantire MsgId univoco anche con più file al secondo
-        // Micro-time suffix to guarantee unique MsgId even with multiple files per second
         $uid   = substr(str_replace('.', '', (string)microtime(true)), -4);
-        $msgId = 'SEPA-' . $now->format('Ymd-His') . '-' . $uid;
-        // Timestamp con timezone (es. "2025-06-15T14:30:00+02:00")
-        // Timestamp with timezone (e.g. "2025-06-15T14:30:00+02:00")
-        $creDt = $now->format('Y-m-d\TH:i:s') . $now->format('P');
+        $msgId   = 'SEPA-' . $now->format('Ymd-His') . '-' . $uid;  // Max 26 chars — GrpHdr/MsgId
+        $pmtInfId = $msgId . '-PM01';                                 // Max 31 chars — PmtInf/PmtInfId (distinto da MsgId)
+        // Timestamp ISO 8601 con offset italiano (es. "2025-06-15T14:30:00+02:00")
+        $creDt = $now->format('Y-m-d\TH:i:sP');
         $nTx   = count($dipendenti);
         // Somma in centesimi interi per evitare errori di precisione float
         $tot   = array_reduce($dipendenti, fn($c, $d) => $c + (int)round($d['importo'] * 100), 0) / 100;
@@ -683,32 +684,27 @@ class SepaXmlGenerator
         $this->tx($dom, $othr, 'Issr', 'CBI');
 
         // ── PmtInf — Payment Information ────────────────────────────────────
-        // Contenitore del blocco di pagamento (un solo blocco = batch unico)
-        // Payment block container (single block = single batch debit)
         $pmt = $this->ap($dom, $root, 'PmtInf');
-        $this->tx($dom, $pmt, 'PmtInfId',  $msgId);
+        $this->tx($dom, $pmt, 'PmtInfId',  $pmtInfId);
         $this->tx($dom, $pmt, 'PmtMtd',    'TRA');
         $this->tx($dom, $pmt, 'BtchBookg', 'true');
-        $this->tx($dom, $pmt, 'NbOfTxs',   (string)$nTx);
-        $this->tx($dom, $pmt, 'CtrlSum',   $this->fmtAmt($tot));
-                                                              // Single debit on company account
 
-        // PmtTpInf — Payment Type Information
-        $pti = $this->ap($dom, $pmt, 'PmtTpInf');
-        $this->tx($dom, $pti, 'InstrPrty', 'NORM');          // Priorità normale / Normal priority
-        $this->tx($dom, $this->ap($dom, $pti, 'SvcLvl'), 'Cd', 'SEPA'); // Livello servizio SEPA / SEPA service level
+        // Struttura PmtInf diversa tra le due versioni:
+        // v00.04.01: PmtTpInf → ReqdExctnDt/Dt → Dbtr (NbOfTxs/CtrlSum solo in GrpHdr; CtgyPurp per-transazione)
+        // v00.04.00: NbOfTxs → CtrlSum → PmtTpInf → ReqdExctnDt → Dbtr (CtgyPurp per-transazione)
         if ($isV01) {
-            // v00.04.01: CtgyPurp (categoria scopo) a livello di PmtInf
-            $this->tx($dom, $this->ap($dom, $pti, 'CtgyPurp'), 'Cd', $this->cfg['causale']);
-        }
-
-        // Data di esecuzione richiesta
-        // Requested execution date
-        // v00.04.01: <ReqdExctnDt><Dt>YYYY-MM-DD</Dt></ReqdExctnDt>  ← nodo figlio Dt
-        // v00.04.00: <ReqdExctnDt>YYYY-MM-DD</ReqdExctnDt>            ← testo diretto
-        if ($isV01) {
+            $pti = $this->ap($dom, $pmt, 'PmtTpInf');
+            $this->tx($dom, $pti, 'InstrPrty', 'NORM');
+            $this->tx($dom, $this->ap($dom, $pti, 'SvcLvl'), 'Cd', 'SEPA');
+            // CtgyPurp non appartiene a PmtInf/PmtTpInf in 00.04.01 — va per-transazione
             $this->tx($dom, $this->ap($dom, $pmt, 'ReqdExctnDt'), 'Dt', $this->cfg['data_esec']);
         } else {
+            $this->tx($dom, $pmt, 'NbOfTxs',   (string)$nTx);
+            $this->tx($dom, $pmt, 'CtrlSum',   $this->fmtAmt($tot));
+            $pti = $this->ap($dom, $pmt, 'PmtTpInf');
+            $this->tx($dom, $pti, 'InstrPrty', 'NORM');
+            $this->tx($dom, $this->ap($dom, $pti, 'SvcLvl'), 'Cd', 'SEPA');
+            // CtgyPurp va per-transazione in v00.04.00 (vedi CdtTrfTxInf)
             $this->tx($dom, $pmt, 'ReqdExctnDt', $this->cfg['data_esec']);
         }
 
@@ -724,12 +720,15 @@ class SepaXmlGenerator
         );
 
         // DbtrAgt — Banca del debitore identificata tramite ABI CBI
-        // ClrSysId ITNCC = Italian National Clearing Code (obbligatorio per identificare circuito CBI)
         $clrSysMmbId = $this->ap($dom,
             $this->ap($dom, $this->ap($dom, $pmt, 'DbtrAgt'), 'FinInstnId'),
             'ClrSysMmbId'
         );
-        $this->tx($dom, $this->ap($dom, $clrSysMmbId, 'ClrSysId'), 'Cd', 'ITNCC');
+        if (!$isV01) {
+            // v00.04.00: ClrSysId/Cd=ITNCC identifica esplicitamente il circuito CBI
+            $this->tx($dom, $this->ap($dom, $clrSysMmbId, 'ClrSysId'), 'Cd', 'ITNCC');
+        }
+        // v00.04.01: ClrSysMmbId ammette solo MmbId (ClrSysId non previsto dallo XSD)
         $this->tx($dom, $clrSysMmbId, 'MmbId', $this->cfg['abi_az']);
 
         // ChrgBr = SLEV: "Shared Expenses Level" — obbligatorio per SEPA SCT
@@ -755,12 +754,9 @@ class SepaXmlGenerator
             $this->tx($dom, $pmtId, 'InstrId',    $instrId);     // ID istruzione (interno) / Instruction ID (internal)
             $this->tx($dom, $pmtId, 'EndToEndId', $instrId);     // ID end-to-end (tracciabilità) / End-to-end ID (traceability)
 
-            if (!$isV01) {
-                // v00.04.00: CtgyPurp a livello di ogni singola transazione
-                // v00.04.00: CtgyPurp at individual transaction level
-                $txPti = $this->ap($dom, $tx, 'PmtTpInf');
-                $this->tx($dom, $this->ap($dom, $txPti, 'CtgyPurp'), 'Cd', $this->cfg['causale']);
-            }
+            // CtgyPurp a livello di singola transazione per entrambe le versioni
+            $txPti = $this->ap($dom, $tx, 'PmtTpInf');
+            $this->tx($dom, $this->ap($dom, $txPti, 'CtgyPurp'), 'Cd', $this->cfg['causale']);
 
             // Importo in EUR con 2 decimali (es. "2500.00")
             // Amount in EUR with 2 decimal places (e.g. "2500.00")

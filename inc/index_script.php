@@ -630,11 +630,12 @@ function generaXml() {
   } else {
     let csvText = isBoni ? 'MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE\n' : 'MATR,RAGIONE_SOCIALE,IMPORTO\n';
     S.rows.forEach(r => {
+      const nome = '"' + (r.nome || '').replace(/"/g, '""') + '"';
       if (isBoni) {
         const caus = '"' + (r.causale || '').replace(/"/g, '""') + '"';
-        csvText += `${r.matr},${r.nome},${r.importo.toFixed(2)},${caus}\n`;
+        csvText += `${r.matr},${nome},${r.importo.toFixed(2)},${caus}\n`;
       } else {
-        csvText += `${r.matr},${r.nome},${r.importo.toFixed(2)}\n`;
+        csvText += `${r.matr},${nome},${r.importo.toFixed(2)}\n`;
       }
     });
     fd.append('csv', new Blob([csvText], { type: 'text/csv' }), 'importi.csv');

@@ -420,6 +420,7 @@ if ($action === 'importa_xls' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $stmtCheckRS = $pdo->prepare(
         "SELECT iban, matr FROM dipendenti WHERE LOWER(ragione_sociale) = LOWER(?) AND iban != ?"
     );
+    $stmtMatr    = $pdo->prepare("SELECT iban FROM dipendenti WHERE matr = ?");
     $stmtInsert  = $pdo->prepare(
         "INSERT INTO dipendenti (iban,matr,ragione_sociale,ragione_sociale_2,cod_prodotto,tipo_anag,gruppo,bic,mod_pagamento,note)
          VALUES (:iban,:matr,:rs,:rs2,:cp,:ta,:gr,:bic,:mp,:note)"
@@ -475,7 +476,6 @@ if ($action === 'importa_xls' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // Conflitto matricola → SKIP (la matr deve essere univoca)
             // Matricola conflict → SKIP (matr must be unique)
-            $stmtMatr = $pdo->prepare("SELECT iban FROM dipendenti WHERE matr = ?");
             $stmtMatr->execute([$row['matr']]);
             $matrConf = $stmtMatr->fetch();
             if ($matrConf) {
