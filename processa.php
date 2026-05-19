@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+// Limiti estesi per distinte con molti record (100+)
+// max_input_vars non è modificabile via ini_set: viene da .htaccess / .user.ini
+@ini_set('max_execution_time', '120');
+@ini_set('memory_limit',       '256M');
 // Impedisce che notice/warning PHP vengano scritti nell'output XML
 ini_set('display_errors', '0');
 // Output buffering: cattura qualsiasi output imprevisto prima di inviare il file
@@ -93,6 +97,76 @@ if (!file_exists($autoload)) {
     exit("Dipendenze Composer non installate.\nEsegui: composer install --no-dev");
 }
 require_once $autoload;
+
+// ── Crea tabelle storico al primo avvio (idempotente) ─────────────────────────
+// Separato da salvaStorico() per garantire che le tabelle esistano sempre.
+// Separated from salvaStorico() to guarantee tables always exist before INSERT.
+try {
+    migraStoricoImporti(getDb());
+} catch (Throwable $ex) {
+    error_log('[SEPA storico] Impossibile creare tabelle storico: ' . $ex->getMessage());
+}
+
+// ── Helper: salva storico importi nel DB dopo generazione riuscita ────────────
+// Le tabelle storico_distinte e storico_righe sono già state create sopra.
+// Se il salvataggio fallisce non blocca mai la generazione/download XML.
+function salvaStorico(PDO $pdo, string $csvTmp, array $xmlConfig, string $tipo): void
+{
+    try {
+        $csvData = LetturaCsv::leggi($csvTmp);
+        if (empty($csvData)) return;
+
+        $mese = substr($xmlConfig['data_esec'], 0, 7);  // YYYY-MM
+        $nTx  = count($csvData);
+        $tot  = array_sum(array_column($csvData, 'importo'));
+
+        $pdo->beginTransaction();
+
+        $stmt = $pdo->prepare(
+            "INSERT INTO storico_distinte
+             (tipo, ragione_sociale_az, data_esecuzione, mese, n_transazioni, totale, causale, user_id, user_email)
+             VALUES (:tipo,:az,:data,:mese,:ntx,:tot,:causale,:uid,:email)"
+        );
+        $stmt->execute([
+            ':tipo'    => $tipo,
+            ':az'      => substr($xmlConfig['nome_az'], 0, 70),
+            ':data'    => $xmlConfig['data_esec'],
+            ':mese'    => $mese,
+            ':ntx'     => $nTx,
+            ':tot'     => round($tot, 2),
+            ':causale' => $xmlConfig['causale'],
+            ':uid'     => $_SESSION['user_id']    ?? 0,
+            ':email'   => $_SESSION['user_email'] ?? '',
+        ]);
+        $distintoId = (int)$pdo->lastInsertId();
+
+        $stmtR = $pdo->prepare(
+            "INSERT INTO storico_righe (distinta_id, matr, ragione_sociale, importo, causale)
+             VALUES (:did,:matr,:rs,:imp,:caus)"
+        );
+        foreach ($csvData as $row) {
+            $stmtR->execute([
+                ':did'  => $distintoId,
+                ':matr' => substr($row['matr'],            0, 20),
+                ':rs'   => substr($row['ragione_sociale'], 0, 70),
+                ':imp'  => $row['importo'],
+                ':caus' => substr($row['causale'] ?? '',   0, 140),
+            ]);
+        }
+
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[SEPA storico] Errore salvataggio: ' . $ex->getMessage());
+        // Scrive anche in un file di log accessibile per diagnosi
+        // Also writes to an accessible log file for diagnosis
+        @file_put_contents(
+            __DIR__ . '/tmp/storico_errors.log',
+            date('[Y-m-d H:i:s] ') . $ex->getMessage() . "\n",
+            FILE_APPEND | LOCK_EX
+        );
+    }
+}
 
 // ── 2c. Crea cartella tmp se non esiste ───────────────────────────────────────
 // Cartella per file temporanei XML/ZIP prima del download
@@ -328,6 +402,12 @@ if ($doZip) {
     }
 
     $zip->close();
+
+    // Salva storico prima di eliminare il CSV (solo se almeno una tx generata)
+    if ($totNTx > 0) {
+        $tipoStorico = $tabella === 'fornitori' ? 'BONI' : 'STIP';
+        salvaStorico(getDb(), $csvTmp, $xmlConfig, $tipoStorico);
+    }
     @unlink($csvTmp);
 
     // ── 7. Pulizia file sepa_* più vecchi di 1 ora ────────────────────────────
@@ -394,6 +474,9 @@ try {
     exit($e->getMessage());  // Messaggio di errore leggibile dall'utente / User-readable error
 }
 
+// Salva storico prima di eliminare il CSV
+$tipoStorico = $tabella === 'fornitori' ? 'BONI' : 'STIP';
+salvaStorico(getDb(), $csvTmp, $xmlConfig, $tipoStorico);
 @unlink($csvTmp);
 
 // ── 7. Pulizia file temporanei vecchi ─────────────────────────────────────────

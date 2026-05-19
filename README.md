@@ -19,6 +19,7 @@ Supporta sia i pagamenti stipendi (**STIP**) ai dipendenti sia i bonifici fornit
 7. [Generazione XML / XML generation](#7-generazione-xml--xml-generation)
 8. [Sicurezza / Security](#8-sicurezza--security)
 9. [FAQ](#9-faq)
+10. [Storico Pagamenti / Payment history](#10-storico-pagamenti--payment-history)
 
 ---
 
@@ -229,6 +230,8 @@ F002,SERVIZI SNC,850.50,Fattura n. 124/2026
 
 Controlla il riepilogo (inclusa la colonna CAUSALE per BONI) e clicca **"Prosegui alla Creazione XML"**. Il file viene scaricato automaticamente.
 
+Le transazioni sono ordinate per **numero di matricola** (numericamente: 1, 2, …, 9, 10 — non 1, 10, 2). Ogni distinta generata viene salvata automaticamente nello [Storico Pagamenti](#10-storico-pagamenti--payment-history).
+
 #### Modalità ZIP (solo STIP con gruppi)
 
 Se hai più gruppi, puoi scegliere **"Un file per gruppo"**: viene scaricato un archivio `.zip` con un XML separato per ogni gruppo.
@@ -285,6 +288,60 @@ A: Usa la pagina **Cambia Password** (`cambia_password.php`), accessibile dal me
 
 **Q: Dove si trovano i log delle attività?**  
 A: Nella tabella `activity_log`. Ogni azione (login, generazione XML, modifica anagrafica) viene registrata con timestamp e IP.
+
+**Q: Come funziona lo storico delle distinte?**  
+A: Ogni XML generato con successo viene salvato automaticamente nelle tabelle `storico_distinte` e `storico_righe`. La pagina **Storico** (`storico.php`) permette di consultarli, filtrarli e riesportarli.
+
+**Q: Il timeout durante la generazione di XML con molti record — come lo risolvo?**  
+A: Il file `.user.ini` nella root dell'applicazione imposta `max_execution_time = 120` e `max_input_vars = 3000`. Se il problema persiste, chiedere all'hosting di aumentare questi valori in `php.ini`.
+
+**Q: L'export PDF richiede stampante installata?**  
+A: No. Il PDF viene generato lato server con la libreria mPDF e scaricato direttamente come file. Non dipende da stampanti o plugin del browser.
+
+---
+
+## 10. Storico Pagamenti / Payment history
+
+URL: `storico.php`
+
+Ogni distinta generata viene salvata automaticamente dopo la generazione XML riuscita. La pagina Storico permette di:
+
+- Consultare tutte le distinte passate con i relativi importi per beneficiario
+- Filtrare per **mese**, **tipo** (Stipendi / Bonifici) e **azienda**
+- Espandere ogni distinta per vedere il dettaglio delle singole righe
+- Scaricare la singola distinta in **Excel (.xlsx)** o **PDF** con i pulsanti 📊 / 📄 su ogni card
+
+### Filtri disponibili
+
+| Filtro | Valori |
+| --- | --- |
+| Mese | Select con i mesi in cui è stata generata almeno una distinta |
+| Tipo | Tutti / Stipendi (STIP) / Bonifici (BONI) |
+| Azienda | Select con i profili aziendali registrati + aziende da distinte precedenti |
+
+### Export per distinta
+
+Ogni card mostra i pulsanti **📊 Excel** e **📄 PDF** per scaricare quella specifica distinta. Cliccando si apre il file direttamente senza toccare le altre distinte.
+
+I record nel file esportato sono **ordinati per numero di matricola** (ordinamento numerico, non alfabetico).
+
+### Tabelle coinvolte
+
+| Tabella | Contenuto |
+| --- | --- |
+| `storico_distinte` | Una riga per distinta: tipo, azienda, mese, totale, data |
+| `storico_righe` | Una riga per beneficiario: matr, nome, importo, causale |
+
+Le tabelle vengono create automaticamente al primo accesso (migrazione idempotente).
+
+### Dipendenze export
+
+- **Excel**: PhpSpreadsheet (già installato con `composer install`)
+- **PDF**: mPDF — installare con:
+
+```bash
+composer require mpdf/mpdf
+```
 
 ---
 

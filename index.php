@@ -56,6 +56,7 @@ $userEmail = $_SESSION['user_email'] ?? 'Utente';
     <?php if (isAdmin()): ?>
     <a href="utenti.php">🔐 Utenti</a>
     <?php endif; ?>
+    <a href="storico.php">📋 Storico</a>
     <a href="cambia_password.php">🔑 Password</a>
     <span class="nav-user">👤 <?= htmlspecialchars($userEmail, ENT_QUOTES, 'UTF-8') ?></span>
     <a href="logout.php" class="logout">Esci</a>

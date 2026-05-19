@@ -987,6 +987,10 @@ class SepaGenerator
         // Read amounts from the payroll CSV
         $importi = LetturaCsv::leggi($pathCsv);
 
+        // Ordina gli importi per matricola: prima numericamente, poi alfanumericamente
+        // per garantire che "9" < "10" e non l'ordinamento stringa "10" < "9"
+        uksort($importi, fn($a, $b) => (int)$a !== (int)$b ? (int)$a <=> (int)$b : strcmp($a, $b));
+
         // ── JOIN anagrafica + importi sulla chiave MATR ──────────────────────
         $dipendenti  = [];
         $nonInAna    = [];  // Nel CSV ma non in anagrafica / In CSV but not in registry

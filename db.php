@@ -584,3 +584,44 @@ function validaIban(string $iban): string|false
 
     return $mod === 1 ? $iban : false;
 }
+
+
+// ── Storico Importi / Payment History ────────────────────────────────────────
+
+/**
+ * Crea le tabelle storico_distinte e storico_righe se non esistono (idempotente).
+ * Creates storico_distinte and storico_righe tables if missing (idempotent).
+ *
+ * storico_distinte : una riga per ogni distinta generata (header)
+ * storico_righe    : le singole righe di pagamento per ogni distinta
+ */
+function migraStoricoImporti(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `storico_distinte` (
+        `id`                 INT           NOT NULL AUTO_INCREMENT,
+        `tipo`               VARCHAR(4)    NOT NULL DEFAULT 'STIP',
+        `ragione_sociale_az` VARCHAR(70)   NOT NULL DEFAULT '',
+        `data_esecuzione`    DATE          NOT NULL,
+        `mese`               VARCHAR(7)    NOT NULL DEFAULT '',
+        `n_transazioni`      INT           NOT NULL DEFAULT 0,
+        `totale`             DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+        `causale`            VARCHAR(4)    NOT NULL DEFAULT 'SALA',
+        `user_id`            INT           NOT NULL DEFAULT 0,
+        `user_email`         VARCHAR(100)  NOT NULL DEFAULT '',
+        `created_at`         TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (`id`),
+        KEY `idx_mese` (`mese`),
+        KEY `idx_tipo` (`tipo`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS `storico_righe` (
+        `id`              INT           NOT NULL AUTO_INCREMENT,
+        `distinta_id`     INT           NOT NULL,
+        `matr`            VARCHAR(20)   NOT NULL DEFAULT '',
+        `ragione_sociale` VARCHAR(70)   NOT NULL DEFAULT '',
+        `importo`         DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+        `causale`         VARCHAR(140)  NOT NULL DEFAULT '',
+        PRIMARY KEY (`id`),
+        KEY `idx_distinta` (`distinta_id`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}

@@ -48,12 +48,13 @@ AddDefaultCharset UTF-8
     Header unset X-Powered-By
 </IfModule>
 
-# ── Limiti upload PHP (modifica se il tuo hosting lo supporta) ───
+# ── Limiti PHP per generazione XML con molti record ──────────────
 <IfModule mod_php.c>
     php_value upload_max_filesize   32M
     php_value post_max_size         32M
     php_value max_execution_time    120
     php_value memory_limit          256M
+    php_value max_input_vars        3000
     php_flag  expose_php            Off
     php_flag  session.cookie_secure On
 </IfModule>
@@ -64,6 +65,7 @@ AddDefaultCharset UTF-8
     php_value post_max_size         32M
     php_value max_execution_time    120
     php_value memory_limit          256M
+    php_value max_input_vars        3000
     php_flag  expose_php            Off
     php_flag  session.cookie_secure On
 </IfModule>
