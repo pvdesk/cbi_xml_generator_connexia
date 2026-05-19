@@ -100,10 +100,12 @@ function salvaConfig() {
     return;
   }
 
-  const formato = document.getElementById('cfg_formato').value;
+  const formato    = document.getElementById('cfg_formato').value;
+  const indirizzo  = document.getElementById('cfg_indirizzo').value.trim();
+  const localita   = document.getElementById('cfg_localita').value.trim();
 
   // Salva nello stato
-  S.config = { cuc, nome, iban, abi, data, causale: caus, descr: descr || 'Stipendio', formato_xml: formato };
+  S.config = { cuc, nome, iban, abi, data, causale: caus, descr: descr || 'Stipendio', formato_xml: formato, indirizzo, localita };
   avanzaStep();
 }
 
@@ -883,13 +885,15 @@ function selezionaProfilo() {
   document.getElementById('btn-del-profilo').style.display = p ? '' : 'none';
   if (!p) return;
 
-  document.getElementById('cfg_cuc').value     = p.cuc             || '';
-  document.getElementById('cfg_nome').value    = p.ragione_sociale || '';
-  document.getElementById('cfg_iban').value    = p.iban_az         || '';
-  document.getElementById('cfg_abi').value     = p.abi             || '02008';
-  document.getElementById('cfg_causale').value = p.causale         || 'SALA';
-  document.getElementById('cfg_descr').value   = p.descr           || 'Stipendio';
-  document.getElementById('cfg_formato').value = p.formato_xml     || '00.04.01';
+  document.getElementById('cfg_cuc').value       = p.cuc             || '';
+  document.getElementById('cfg_nome').value      = p.ragione_sociale || '';
+  document.getElementById('cfg_iban').value      = p.iban_az         || '';
+  document.getElementById('cfg_abi').value       = p.abi             || '02008';
+  document.getElementById('cfg_causale').value   = p.causale         || 'SALA';
+  document.getElementById('cfg_descr').value     = p.descr           || 'Stipendio';
+  document.getElementById('cfg_formato').value   = p.formato_xml     || '00.04.01';
+  document.getElementById('cfg_indirizzo').value = p.indirizzo       || '';
+  document.getElementById('cfg_localita').value  = p.localita        || '';
   sincronizzaSelectBanca(p.abi || '02008');
 }
 
@@ -953,6 +957,8 @@ async function salvaProfiloModal() {
   fd.append('causale',         document.getElementById('cfg_causale').value);
   fd.append('descr',           document.getElementById('cfg_descr').value.trim());
   fd.append('formato_xml',     document.getElementById('cfg_formato').value);
+  fd.append('indirizzo',       document.getElementById('cfg_indirizzo').value.trim());
+  fd.append('localita',        document.getElementById('cfg_localita').value.trim());
 
   try {
     const res = await fetch('api.php', {

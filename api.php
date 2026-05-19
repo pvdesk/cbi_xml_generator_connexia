@@ -639,16 +639,18 @@ if ($action === 'salva_profilo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($nome === '') jsonErr('Il nome del profilo è obbligatorio.');
 
     // Sanitizzazione campi — whitelist sui valori enumerati / Sanitization — whitelist on enumerated values
-    $cuc     = strtoupper(preg_replace('/[^A-Z0-9]/i', '', trim($_POST['cuc'] ?? '')));
-    $rs      = substr(strip_tags(trim($_POST['ragione_sociale'] ?? '')), 0, 70);
-    $iban    = strtoupper(preg_replace('/\s+/', '', trim($_POST['iban_az'] ?? '')));
-    $abi     = substr(preg_replace('/\D/', '', trim($_POST['abi'] ?? '02008')), 0, 5);
-    $caus    = in_array($_POST['causale'] ?? '', ['SALA', 'SUPP'], true)
-               ? $_POST['causale'] : 'SALA';
-    $descr   = substr(strip_tags(trim($_POST['descr'] ?? 'Stipendio')), 0, 70);
-    $formato = in_array($_POST['formato_xml'] ?? '', ['00.04.00', '00.04.01'], true)
-               ? $_POST['formato_xml'] : '00.04.01';
-    $pred    = (($_POST['predefinito'] ?? '0') === '1') ? 1 : 0;
+    $cuc      = strtoupper(preg_replace('/[^A-Z0-9]/i', '', trim($_POST['cuc'] ?? '')));
+    $rs       = substr(strip_tags(trim($_POST['ragione_sociale'] ?? '')), 0, 70);
+    $iban     = strtoupper(preg_replace('/\s+/', '', trim($_POST['iban_az'] ?? '')));
+    $abi      = substr(preg_replace('/\D/', '', trim($_POST['abi'] ?? '02008')), 0, 5);
+    $caus     = in_array($_POST['causale'] ?? '', ['SALA', 'SUPP'], true)
+                ? $_POST['causale'] : 'SALA';
+    $descr    = substr(strip_tags(trim($_POST['descr'] ?? 'Stipendio')), 0, 70);
+    $formato  = in_array($_POST['formato_xml'] ?? '', ['00.04.00', '00.04.01'], true)
+                ? $_POST['formato_xml'] : '00.04.01';
+    $indir    = substr(strip_tags(trim($_POST['indirizzo'] ?? '')), 0, 70);
+    $localita = substr(strip_tags(trim($_POST['localita']  ?? '')), 0, 70);
+    $pred     = (($_POST['predefinito'] ?? '0') === '1') ? 1 : 0;
 
     if ($pred) {
         // Un solo profilo predefinito alla volta: resetta tutti prima / Only one default at a time: reset all first
@@ -659,26 +661,31 @@ if ($action === 'salva_profilo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare(
             "UPDATE profili_aziendali
              SET nome=:nome, cuc=:cuc, ragione_sociale=:rs, iban_az=:iban,
-                 abi=:abi, causale=:caus, descr=:descr, formato_xml=:fmt, predefinito=:pred
+                 abi=:abi, causale=:caus, descr=:descr, formato_xml=:fmt,
+                 indirizzo=:indir, localita=:localita, predefinito=:pred
              WHERE id=:id"
         );
         $stmt->execute([
-            ':nome' => $nome, ':cuc'  => $cuc,   ':rs'   => $rs,
-            ':iban' => $iban, ':abi'  => $abi,   ':caus' => $caus,
-            ':descr'=> $descr,':fmt'  => $formato,':pred' => $pred, ':id' => $id,
+            ':nome'     => $nome,    ':cuc'     => $cuc,     ':rs'      => $rs,
+            ':iban'     => $iban,    ':abi'     => $abi,     ':caus'    => $caus,
+            ':descr'    => $descr,   ':fmt'     => $formato,
+            ':indir'    => $indir,   ':localita'=> $localita,':pred'    => $pred,
+            ':id'       => $id,
         ]);
         logActivity('profilo_aggiornato', "ID $id — $nome");
         jsonOk(['messaggio' => 'Profilo aggiornato.', 'id' => $id]);
     } else {
         $stmt = $pdo->prepare(
             "INSERT INTO profili_aziendali
-             (nome, cuc, ragione_sociale, iban_az, abi, causale, descr, formato_xml, predefinito)
-             VALUES (:nome,:cuc,:rs,:iban,:abi,:caus,:descr,:fmt,:pred)"
+             (nome, cuc, ragione_sociale, iban_az, abi, causale, descr, formato_xml,
+              indirizzo, localita, predefinito)
+             VALUES (:nome,:cuc,:rs,:iban,:abi,:caus,:descr,:fmt,:indir,:localita,:pred)"
         );
         $stmt->execute([
-            ':nome' => $nome, ':cuc'  => $cuc,   ':rs'   => $rs,
-            ':iban' => $iban, ':abi'  => $abi,   ':caus' => $caus,
-            ':descr'=> $descr,':fmt'  => $formato,':pred' => $pred,
+            ':nome'     => $nome,    ':cuc'     => $cuc,     ':rs'      => $rs,
+            ':iban'     => $iban,    ':abi'     => $abi,     ':caus'    => $caus,
+            ':descr'    => $descr,   ':fmt'     => $formato,
+            ':indir'    => $indir,   ':localita'=> $localita,':pred'    => $pred,
         ]);
         $newId = (int)$pdo->lastInsertId();
         logActivity('profilo_aggiunto', "ID $newId — $nome");
@@ -870,6 +877,7 @@ jsonErr('Azione non riconosciuta.', 404);
  * Colonne gestite / Managed columns:
  *   id, nome, cuc, ragione_sociale, iban_az, abi, causale, descr,
  *   formato_xml (aggiunta con ALTER per retrocompatibilità),
+ *   indirizzo, localita (aggiunta con ALTER — richieste da UniCredit PstlAdr),
  *   predefinito, created_at, updated_at
  *
  * @param PDO $pdo Connessione database / Database connection
@@ -886,6 +894,8 @@ function migraProfili(PDO $pdo): void
         `causale`         VARCHAR(4)   NOT NULL DEFAULT 'SALA',
         `descr`           VARCHAR(70)  NOT NULL DEFAULT 'Stipendio',
         `formato_xml`     VARCHAR(10)  NOT NULL DEFAULT '00.04.01',
+        `indirizzo`       VARCHAR(70)  NOT NULL DEFAULT '',
+        `localita`        VARCHAR(70)  NOT NULL DEFAULT '',
         `predefinito`     TINYINT(1)   NOT NULL DEFAULT 0,
         `created_at`      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
         `updated_at`      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -895,6 +905,12 @@ function migraProfili(PDO $pdo): void
     // Migrazione: aggiunge formato_xml se la tabella è già esistente senza di essa
     // Migration: adds formato_xml if the table already exists without it
     try { $pdo->exec("ALTER TABLE profili_aziendali ADD COLUMN formato_xml VARCHAR(10) NOT NULL DEFAULT '00.04.01' AFTER descr"); }
+    catch (PDOException) {}
+    // Migrazione: aggiunge indirizzo e localita (necessari per PstlAdr UniCredit)
+    // Migration: adds indirizzo and localita (needed for UniCredit PstlAdr)
+    try { $pdo->exec("ALTER TABLE profili_aziendali ADD COLUMN indirizzo VARCHAR(70) NOT NULL DEFAULT '' AFTER formato_xml"); }
+    catch (PDOException) {}
+    try { $pdo->exec("ALTER TABLE profili_aziendali ADD COLUMN localita  VARCHAR(70) NOT NULL DEFAULT '' AFTER indirizzo"); }
     catch (PDOException) {}
 }
 

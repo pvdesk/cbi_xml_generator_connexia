@@ -710,7 +710,21 @@ class SepaXmlGenerator
 
         // Dbtr — Debtor (l'azienda che paga, titolare del conto da addebitare)
         // Dbtr — Debtor (the paying company, holder of the debited account)
-        $this->tx($dom, $this->ap($dom, $pmt, 'Dbtr'), 'Nm', $this->sepaStr($this->cfg['nome_az']));
+        $dbtr = $this->ap($dom, $pmt, 'Dbtr');
+        $this->tx($dom, $dbtr, 'Nm', $this->sepaStr($this->cfg['nome_az']));
+        // Banche che richiedono PstlAdr nel Dbtr (fuori standard CBI opzionale).
+        // Banks requiring PstlAdr in Dbtr (outside the optional CBI standard).
+        // Aggiungere ABI qui quando confermato da documentazione banca.
+        // Add ABI here when confirmed by bank documentation.
+        $banchePstlAdr = ['02008']; // UniCredit
+        $indir = trim($this->cfg['indirizzo'] ?? '');
+        $local = trim($this->cfg['localita']  ?? '');
+        if (in_array($this->cfg['abi_az'], $banchePstlAdr, true) && ($indir !== '' || $local !== '')) {
+            $pstlAdr = $this->ap($dom, $dbtr, 'PstlAdr');
+            $this->tx($dom, $pstlAdr, 'Ctry', 'IT');
+            if ($indir !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($indir, 70));
+            if ($local !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($local, 70));
+        }
 
         // DbtrAcct — Conto del debitore (IBAN aziendale)
         // DbtrAcct — Debtor's account (company IBAN)

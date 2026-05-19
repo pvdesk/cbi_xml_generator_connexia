@@ -235,8 +235,12 @@ $config['data'] = preg_replace('/[^0-9\-]/', '', $config['data']);
 
 // Ragione sociale e descrizione: strip HTML, max 70 caratteri SEPA
 // Company name and description: strip HTML, max 70 SEPA chars
-$config['nome']  = substr(strip_tags($config['nome']),  0, 70);
-$config['descr'] = substr(strip_tags($config['descr']), 0, 70);
+$config['nome']      = substr(strip_tags($config['nome']),       0, 70);
+$config['descr']     = substr(strip_tags($config['descr']),      0, 70);
+// Indirizzo e città azienda (facoltativi, usati per PstlAdr in Dbtr)
+// Company address and city (optional, used for PstlAdr in Dbtr)
+$config['indirizzo'] = substr(strip_tags($config['indirizzo'] ?? ''), 0, 70);
+$config['localita']  = substr(strip_tags($config['localita']  ?? ''), 0, 70);
 
 // Validazione struttura IBAN (pattern CBI: paese 2L + check 2N + BBAN max 30AN)
 // IBAN structure validation (CBI pattern: country 2L + check 2N + BBAN max 30AN)
@@ -313,6 +317,8 @@ $xmlConfig = [
     // formato_xml: whitelist su valori CBI ammessi / whitelist on allowed CBI values
     'formato_xml'=> in_array($config['formato_xml'] ?? '', ['00.04.00', '00.04.01'], true)
                    ? $config['formato_xml'] : '00.04.01',
+    'indirizzo'  => $config['indirizzo'],
+    'localita'   => $config['localita'],
 ];
 
 // Suffisso YYYYMM per i nomi file (es. 202501)

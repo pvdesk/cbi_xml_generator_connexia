@@ -115,6 +115,19 @@
       </div>
     </div>
 
+    <div class="field-grid" style="margin-top:18px">
+      <div class="field">
+        <label>Indirizzo Azienda</label>
+        <input type="text" id="cfg_indirizzo" placeholder="Via Roma 1" maxlength="70">
+        <span class="hint">Facoltativo — richiesto da alcune banche (es. UniCredit)</span>
+      </div>
+      <div class="field">
+        <label>Città Azienda</label>
+        <input type="text" id="cfg_localita" placeholder="Milano" maxlength="70">
+        <span class="hint">Facoltativo — richiesto da alcune banche (es. UniCredit)</span>
+      </div>
+    </div>
+
     <div class="btn-row right">
       <button class="btn btn-primary" onclick="salvaConfig()">Continua →</button>
     </div>
