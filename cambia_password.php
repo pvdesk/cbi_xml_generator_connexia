@@ -125,6 +125,7 @@ input[type=password]:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(4
     <a href="index.php">⬅ Home</a>
     <?php if ($isAdm): ?>
     <a href="utenti.php">🔐 Utenti</a>
+    <a href="log.php">📜 Log</a>
     <?php endif; ?>
     <a href="logout.php" class="logout">Esci</a>
   </nav>

@@ -93,6 +93,27 @@ try {
         exit;
     }
 
+    // ── elimina ──────────────────────────────────────────────────────
+    if ($azione === 'elimina') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id <= 0) { echo jsonErr('ID non valido'); exit; }
+
+        $row = $pdo->prepare("SELECT email, ruolo FROM utenti WHERE id = ?");
+        $row->execute([$id]);
+        $u = $row->fetch();
+        if (!$u) { echo jsonErr('Utente non trovato', 404); exit; }
+        if ($u['ruolo'] === 'admin') { echo jsonErr('Non è possibile eliminare un account admin.'); exit; }
+        if ($id === (int)($_SESSION['user_id'] ?? 0)) {
+            echo jsonErr('Non puoi eliminare il tuo stesso account.');
+            exit;
+        }
+
+        $pdo->prepare("DELETE FROM utenti WHERE id = ?")->execute([$id]);
+        logActivity('utente_eliminato', "Eliminato utente: {$u['email']}");
+        echo jsonOk(['email' => $u['email']]);
+        exit;
+    }
+
     // ── reset_password ───────────────────────────────────────────────
     if ($azione === 'reset_password') {
         $id = (int)($_POST['id'] ?? 0);

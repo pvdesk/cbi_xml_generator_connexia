@@ -55,6 +55,7 @@ $userEmail = $_SESSION['user_email'] ?? 'Utente';
     <a href="anagrafica_fornitori.php">🏢 Fornitori</a>
     <?php if (isAdmin()): ?>
     <a href="utenti.php">🔐 Utenti</a>
+    <a href="log.php">📜 Log</a>
     <?php endif; ?>
     <a href="storico.php">📋 Storico</a>
     <a href="cambia_password.php">🔑 Password</a>

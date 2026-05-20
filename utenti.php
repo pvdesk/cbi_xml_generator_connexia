@@ -229,12 +229,12 @@ async function caricaUtenti() {
   if (!j.ok) { toast('Errore caricamento utenti', 'err'); return; }
 
   const tbody = document.getElementById('tbody');
-  if (!j.data.utenti.length) {
+  if (!j.utenti.length) {
     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;padding:30px">Nessun utente.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = j.data.utenti.map(u => `
+  tbody.innerHTML = j.utenti.map(u => `
     <tr id="row-${u.id}">
       <td><strong>${escH(u.nome)}</strong></td>
       <td>${escH(u.email)}</td>
@@ -251,6 +251,9 @@ async function caricaUtenti() {
                   id="btn-toggle-${u.id}"
                   onclick="toggleAttivo(${u.id})">
             ${u.attivo == 1 ? '🚫 Disabilita' : '✅ Abilita'}
+          </button>
+          <button class="btn btn-sm btn-danger" onclick="eliminaUtente(${u.id}, '${escH(u.email)}')">
+            🗑 Elimina
           </button>
         ` : '<span style="color:#aaa;font-size:12px">—</span>'}
       </td>
@@ -332,9 +335,10 @@ async function creaUtente() {
   }
 
   // Mostra password come backup
-  document.getElementById('m-pwd-val').textContent = j.data.password;
+  document.getElementById('m-pwd-val').textContent = j.password;
   document.getElementById('m-pwd-box').style.display = 'block';
   btn.textContent = '✅ Creato';
+  document.querySelector('#modal-crea .btn-cancel').textContent = 'Chiudi';
   toast('Operatore creato: ' + email);
   caricaUtenti();
 }
@@ -345,18 +349,15 @@ async function toggleAttivo(id) {
   fd.append('csrf_token', CSRF);
   fd.append('id', id);
 
-  const r = await fetch('api_utenti.php?azione=toggle_attivo', { method: 'POST', body: fd });
-  const j = await r.json();
-
-  if (!j.ok) { toast(j.error || 'Errore', 'err'); return; }
-
-  const attivo = j.data.attivo == 1;
-  document.getElementById('stato-' + id).textContent  = attivo ? 'Attivo' : 'Disabilitato';
-  document.getElementById('stato-' + id).className    = 'badge ' + (attivo ? 'badge-on' : 'badge-off');
-  const btn = document.getElementById('btn-toggle-' + id);
-  btn.textContent = attivo ? '🚫 Disabilita' : '✅ Abilita';
-  btn.className   = 'btn btn-sm ' + (attivo ? 'btn-danger' : 'btn-primary');
-  toast(attivo ? 'Utente abilitato' : 'Utente disabilitato');
+  try {
+    const r = await fetch('api_utenti.php?azione=toggle_attivo', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!j.ok) { toast(j.error || 'Errore toggle', 'err'); return; }
+    toast(j.attivo == 1 ? '✅ Utente abilitato' : '🚫 Utente disabilitato');
+    caricaUtenti();
+  } catch(e) {
+    toast('Errore di rete. Riprovare.', 'err');
+  }
 }
 
 // ── Reset password ───────────────────────────────────────────────
@@ -381,10 +382,34 @@ async function resetPassword() {
     return;
   }
 
-  document.getElementById('r-pwd-val').textContent = j.data.password;
+  document.getElementById('r-pwd-val').textContent = j.password;
   document.getElementById('r-pwd-box').style.display = 'block';
   document.getElementById('reset-footer').style.display = 'none';
-  toast('Password reimpostata per ' + j.data.email);
+  toast('Password reimpostata per ' + j.email);
+}
+
+// ── Elimina utente ───────────────────────────────────────────────
+async function eliminaUtente(id, email) {
+  // Prima conferma
+  if (!confirm(`Vuoi eliminare l'utente "${email}"?\n\nQuesta operazione è irreversibile.`)) return;
+
+  // Seconda conferma
+  if (!confirm(`Conferma definitiva:\n\nL'utente "${email}" verrà eliminato permanentemente.\n\nProcedere?`)) return;
+
+  const fd = new FormData();
+  fd.append('csrf_token', CSRF);
+  fd.append('id', id);
+
+  const r = await fetch('api_utenti.php?azione=elimina', { method: 'POST', body: fd });
+  const j = await r.json();
+
+  if (!j.ok) {
+    toast(j.error || 'Errore durante l\'eliminazione', 'err');
+    return;
+  }
+
+  document.getElementById('row-' + id)?.remove();
+  toast('Utente ' + email + ' eliminato');
 }
 
 // ── Init ─────────────────────────────────────────────────────────

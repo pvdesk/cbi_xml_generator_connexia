@@ -20,7 +20,8 @@ if (isAdmin() && ($_GET['clear_log'] ?? '') === '1') {
 }
 
 // ── Filtri GET ────────────────────────────────────────────────────────────────
-$filtroMese = preg_replace('/[^0-9\-]/', '', $_GET['mese'] ?? '');
+$filtroDal  = preg_replace('/[^0-9\-]/', '', $_GET['dal'] ?? '');
+$filtroAl   = preg_replace('/[^0-9\-]/', '', $_GET['al']  ?? '');
 $filtroTipo = in_array($_GET['tipo'] ?? '', ['STIP', 'BONI']) ? $_GET['tipo'] : '';
 $filtroAz   = substr(strip_tags(trim($_GET['az'] ?? '')), 0, 70);
 
@@ -57,9 +58,13 @@ try {
 // ── Query distinte ────────────────────────────────────────────────────────────
 $where  = [];
 $params = [];
-if ($filtroMese !== '') {
-    $where[]          = 'mese = :mese';
-    $params[':mese']  = $filtroMese;
+if ($filtroDal !== '') {
+    $where[]         = 'mese >= :dal';
+    $params[':dal']  = $filtroDal;
+}
+if ($filtroAl !== '') {
+    $where[]         = 'mese <= :al';
+    $params[':al']   = $filtroAl;
 }
 if ($filtroTipo !== '') {
     $where[]          = 'tipo = :tipo';
@@ -130,6 +135,43 @@ function meseItaliano(string $mese): string
 function formatEurPhp(float $v): string
 {
     return number_format($v, 2, ',', '.');
+}
+
+// ── Azione AJAX: elimina distinta ────────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'elimina_distinta') {
+    header('Content-Type: application/json; charset=utf-8');
+    $token = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    if (!verifyCsrf($token)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Token CSRF non valido.']);
+        exit;
+    }
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'ID distinta non valido.']);
+        exit;
+    }
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare("DELETE FROM storico_righe WHERE distinta_id = ?")->execute([$id]);
+        $stmt = $pdo->prepare("DELETE FROM storico_distinte WHERE id = ?");
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() === 0) {
+            $pdo->rollBack();
+            http_response_code(404);
+            echo json_encode(['ok' => false, 'error' => 'Distinta non trovata.']);
+            exit;
+        }
+        $pdo->commit();
+        logActivity('elimina_distinta', "ID $id");
+        echo json_encode(['ok' => true]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Errore interno: ' . $e->getMessage()]);
+    }
+    exit;
 }
 
 $userEmail = $_SESSION['user_email'] ?? 'Utente';
@@ -266,6 +308,41 @@ html{font-family:'Open Sans',Arial,sans-serif;background:var(--gray);color:var(-
 .btn-export-sm{padding:5px 10px;font-size:11px;gap:3px}
 .distinta-export{display:flex;gap:6px;flex-shrink:0;margin-left:12px}
 
+/* ── TASTO ELIMINA ── */
+.btn-delete{display:inline-flex;align-items:center;gap:3px;padding:5px 10px;
+  border-radius:6px;font-family:inherit;font-size:11px;font-weight:600;
+  cursor:pointer;border:1px solid #e57373;background:#fff;color:#c62828;
+  transition:all .15s;line-height:1}
+.btn-delete:hover{background:#ffebee;border-color:#c62828}
+
+/* ── MODALE CONFERMA ELIMINAZIONE ── */
+.del-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);
+  z-index:1000;align-items:center;justify-content:center}
+.del-overlay.open{display:flex}
+.del-modal{background:#fff;border-radius:12px;padding:30px 28px;max-width:440px;width:90%;
+  box-shadow:0 8px 40px rgba(0,0,0,.18);animation:fadeUp .18s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+.del-modal h3{font-size:17px;font-weight:700;color:#c62828;margin-bottom:6px}
+.del-modal p{font-size:13px;color:#444;line-height:1.55;margin-bottom:4px}
+.del-distinta-info{background:#fff3e0;border:1px solid #ffb74d;border-radius:7px;
+  padding:11px 14px;margin:14px 0;font-size:12px;color:#555;line-height:1.7}
+.del-distinta-info strong{color:var(--navy)}
+.del-check-row{display:flex;align-items:flex-start;gap:10px;
+  margin:16px 0 20px;padding:12px 14px;background:#ffebee;border-radius:7px;
+  border:1px solid #ef9a9a;cursor:pointer}
+.del-check-row input[type=checkbox]{margin-top:2px;width:16px;height:16px;
+  accent-color:#c62828;cursor:pointer;flex-shrink:0}
+.del-check-row label{font-size:13px;color:#c62828;font-weight:600;cursor:pointer;line-height:1.4}
+.del-actions{display:flex;gap:10px;justify-content:flex-end}
+.btn-annulla{padding:9px 18px;border-radius:6px;font-family:inherit;font-size:13px;
+  font-weight:600;cursor:pointer;border:1px solid var(--border);background:#fff;color:#555;transition:all .15s}
+.btn-annulla:hover{border-color:#aaa;color:var(--navy)}
+.btn-conferma-del{padding:9px 20px;border-radius:6px;font-family:inherit;font-size:13px;
+  font-weight:700;cursor:pointer;border:none;background:#c62828;color:#fff;
+  transition:background .15s;opacity:.4;pointer-events:none}
+.btn-conferma-del.active{opacity:1;pointer-events:auto}
+.btn-conferma-del.active:hover{background:#b71c1c}
+
 /* ── EMPTY STATE ── */
 .empty-state{text-align:center;padding:60px 20px;color:#888}
 .empty-icon{font-size:48px;margin-bottom:16px}
@@ -294,6 +371,7 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
     <a href="anagrafica_fornitori.php">🏢 Fornitori</a>
     <?php if (isAdmin()): ?>
     <a href="utenti.php">🔐 Utenti</a>
+    <a href="log.php">📜 Log</a>
     <?php endif; ?>
     <a href="storico.php" class="active">📋 Storico</a>
     <a href="cambia_password.php">🔑 Password</a>
@@ -321,11 +399,22 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
   <div class="filtri-card">
     <form method="get" action="storico.php" class="filtri-form">
       <div class="filtri-field">
-        <label>Mese</label>
-        <select name="mese">
-          <option value="">Tutti i mesi</option>
+        <label>Dal mese</label>
+        <select name="dal">
+          <option value="">Inizio</option>
+          <?php foreach (array_reverse($mesiDisp) as $m): ?>
+          <option value="<?= h($m) ?>" <?= $filtroDal === $m ? 'selected' : '' ?>>
+            <?= h(meseItaliano($m)) ?>
+          </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="filtri-field">
+        <label>Al mese</label>
+        <select name="al">
+          <option value="">Fine</option>
           <?php foreach ($mesiDisp as $m): ?>
-          <option value="<?= h($m) ?>" <?= $filtroMese === $m ? 'selected' : '' ?>>
+          <option value="<?= h($m) ?>" <?= $filtroAl === $m ? 'selected' : '' ?>>
             <?= h(meseItaliano($m)) ?>
           </option>
           <?php endforeach; ?>
@@ -351,7 +440,7 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
         </select>
       </div>
       <button type="submit" class="btn-filtri">🔍 Filtra</button>
-      <?php if ($filtroMese !== '' || $filtroTipo !== '' || $filtroAz !== ''): ?>
+      <?php if ($filtroDal !== '' || $filtroAl !== '' || $filtroTipo !== '' || $filtroAz !== ''): ?>
       <a href="storico.php" class="btn-reset">✕ Azzera</a>
       <?php endif; ?>
     </form>
@@ -372,8 +461,8 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
   <?php if (empty($distinte)): ?>
   <div class="empty-state">
     <div class="empty-icon">📭</div>
-    <h3><?= ($filtroMese || $filtroTipo || $filtroAz) ? 'Nessun risultato per i filtri selezionati' : 'Nessuna distinta ancora salvata' ?></h3>
-    <p><?= ($filtroMese || $filtroTipo || $filtroAz)
+    <h3><?= ($filtroDal || $filtroAl || $filtroTipo || $filtroAz) ? 'Nessun risultato per i filtri selezionati' : 'Nessuna distinta ancora salvata' ?></h3>
+    <p><?= ($filtroDal || $filtroAl || $filtroTipo || $filtroAz)
         ? 'Prova a modificare o azzerare i filtri.'
         : 'Le distinte verranno salvate automaticamente dopo ogni generazione XML.' ?></p>
   </div>
@@ -423,6 +512,15 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
            class="btn-export btn-pdf btn-export-sm" title="Scarica PDF">
           📄 PDF
         </a>
+        <button class="btn-delete"
+                onclick="apriModaleElimina(<?= $did ?>,
+                  '<?= addslashes(meseItaliano($d['mese'])) ?>',
+                  '<?= addslashes(h($d['ragione_sociale_az'])) ?>',
+                  '<?= addslashes(h(formatEurPhp((float)$d['totale']))) ?>',
+                  <?= (int)$d['n_transazioni'] ?>)"
+                title="Elimina questa distinta">
+          🗑 Elimina
+        </button>
       </div>
     </div>
 
@@ -485,13 +583,98 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
   <span>INTHEGRA — Elaborazione dati su server locale · Nessun dato trasmesso a terzi</span>
 </footer>
 
+<!-- ── MODALE ELIMINAZIONE DISTINTA ── -->
+<div class="del-overlay" id="del-overlay" onclick="chiudiModaleElimina()">
+  <div class="del-modal" onclick="event.stopPropagation()">
+    <h3>🗑 Elimina distinta</h3>
+    <p>Stai per eliminare definitivamente la seguente distinta e tutte le sue righe.</p>
+    <div class="del-distinta-info" id="del-info"></div>
+    <div class="del-check-row">
+      <input type="checkbox" id="del-check" onchange="aggiornaBottoneElimina()">
+      <label for="del-check">Confermo l'eliminazione definitiva — questa operazione non è reversibile</label>
+    </div>
+    <div class="del-actions">
+      <button class="btn-annulla" onclick="chiudiModaleElimina()">Annulla</button>
+      <button class="btn-conferma-del" id="btn-conferma-del" onclick="confermaElimina()">
+        🗑 Elimina definitivamente
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
+const CSRF = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+let delDistintaId = null;
+
 function toggleDistinta(id) {
   const body   = document.getElementById('body-'   + id);
   const toggle = document.getElementById('toggle-' + id);
   const isOpen = body.classList.contains('open');
   body.classList.toggle('open', !isOpen);
   toggle.classList.toggle('open', !isOpen);
+}
+
+function apriModaleElimina(id, mese, azienda, totale, nTx) {
+  delDistintaId = id;
+  document.getElementById('del-info').innerHTML =
+    `<strong>Mese:</strong> ${mese}<br>` +
+    `<strong>Azienda:</strong> ${azienda}<br>` +
+    `<strong>Transazioni:</strong> ${nTx}<br>` +
+    `<strong>Totale:</strong> € ${totale}`;
+  document.getElementById('del-check').checked = false;
+  document.getElementById('btn-conferma-del').classList.remove('active');
+  document.getElementById('del-overlay').classList.add('open');
+}
+
+function chiudiModaleElimina() {
+  document.getElementById('del-overlay').classList.remove('open');
+  delDistintaId = null;
+}
+
+function toggleDelCheck() {
+  const cb = document.getElementById('del-check');
+  cb.checked = !cb.checked;
+  aggiornaBottoneElimina();
+}
+
+function aggiornaBottoneElimina() {
+  const checked = document.getElementById('del-check').checked;
+  document.getElementById('btn-conferma-del').classList.toggle('active', checked);
+}
+
+async function confermaElimina() {
+  if (!delDistintaId) return;
+  if (!document.getElementById('del-check').checked) return;
+
+  const btn = document.getElementById('btn-conferma-del');
+  btn.textContent = 'Eliminazione…';
+  btn.classList.remove('active');
+
+  try {
+    const fd = new FormData();
+    fd.append('action',     'elimina_distinta');
+    fd.append('csrf_token', CSRF);
+    fd.append('id',         delDistintaId);
+
+    const res = await fetch('storico.php', {
+      method: 'POST', body: fd, credentials: 'same-origin'
+    }).then(r => r.json());
+
+    if (res.ok) {
+      // Rimuove la card dalla pagina senza ricaricare
+      const card = document.querySelector(`.distinta-card:has(#body-${delDistintaId})`);
+      if (card) card.remove();
+      chiudiModaleElimina();
+    } else {
+      alert('❌ Errore: ' + (res.error ?? 'Impossibile eliminare la distinta.'));
+      btn.textContent = '🗑 Elimina definitivamente';
+      btn.classList.add('active');
+    }
+  } catch (e) {
+    alert('❌ Errore di rete. Riprovare.');
+    btn.textContent = '🗑 Elimina definitivamente';
+    btn.classList.add('active');
+  }
 }
 </script>
 

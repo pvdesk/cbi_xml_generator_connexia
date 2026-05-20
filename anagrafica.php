@@ -75,11 +75,11 @@ html{font-family:'Open Sans',Arial,sans-serif;background:var(--gray);color:var(-
   padding:14px 18px;display:flex;align-items:center;gap:12px;
   margin-bottom:16px;flex-wrap:wrap}
 .search-wrap{flex:1;min-width:200px;position:relative}
-.search-wrap input{width:100%;padding:9px 12px 9px 36px;border:1px solid var(--border);
+.search-wrap input{width:100%;padding:9px 12px 9px 34px !important;border:1px solid var(--border);
   border-radius:6px;font-family:inherit;font-size:13px;outline:none;transition:border-color .15s}
 .search-wrap input:focus{border-color:var(--green)}
-.search-wrap::before{content:'🔍';position:absolute;left:10px;top:50%;
-  transform:translateY(-50%);font-size:14px;pointer-events:none}
+.search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  color:#aaa;font-size:16px;pointer-events:none;line-height:1;user-select:none;margin-right:8px}
 .filter-label{font-size:12px;color:#888}
 
 /* ── TABLE ───────────────────────────────────────────────────────── */
@@ -327,6 +327,7 @@ textarea{min-height:60px;resize:vertical}
     <a href="index.php">⬅ Genera XML</a>
     <?php if (isAdmin()): ?>
     <a href="utenti.php">🔐 Utenti</a>
+    <a href="log.php">📜 Log</a>
     <?php endif; ?>
     <a href="cambia_password.php">🔑 Password</a>
     <a href="logout.php" class="logout">Esci</a>
@@ -366,6 +367,7 @@ textarea{min-height:60px;resize:vertical}
   <!-- TOOLBAR -->
   <div class="toolbar">
     <div class="search-wrap">
+      <span class="search-icon">🔍</span>
       <input type="text" id="search-input" placeholder="Cerca per nome, IBAN, matricola…"
              oninput="debouncedSearch()" autocomplete="off">
     </div>
