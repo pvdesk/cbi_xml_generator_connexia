@@ -31,6 +31,10 @@
         <label>Tipo Disposizione</label>
         <span id="sum-causale">—</span>
       </div>
+      <div class="summary-item full">
+        <label>Causale Beneficiari</label>
+        <span id="sum-descr">—</span>
+      </div>
       <div class="summary-item">
         <label id="sum-n-label">Dipendenti da pagare</label>
         <span id="sum-n">—</span>

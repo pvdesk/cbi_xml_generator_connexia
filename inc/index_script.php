@@ -35,6 +35,7 @@ const S = {
   nFornitoriDb:  <?= $nFornitori ?>,   // Conteggio fornitori in DB
   tipoDistinta:  'STIP',   // Tipo distinta corrente: 'STIP' | 'BONI'
   tuttiGruppi:   [],        // Elenco gruppi distinti dall'anagrafica (da api.php?action=gruppi)
+  riusaData:     null,      // Dati precaricati da storico (♻️ Riusa): {tipo, matrs, causali}
 };
 
 // ══ Navigazione tra step ══════════════════════════════════════════
@@ -72,7 +73,7 @@ function renderSteps() {
     const dbCount = S.tipoDistinta === 'BONI' ? S.nFornitoriDb : S.nDipendentiDb;
     const hasData = Array.from(document.querySelectorAll('#importi-tbody .importo-inp'))
       .some(inp => inp.value.trim() !== '');
-    if (dbCount > 0 && !hasData) caricaDipendentiPerImporti();
+    if ((dbCount > 0 || S.riusaData) && !hasData) caricaDipendentiPerImporti();
   }
 }
 
@@ -106,7 +107,7 @@ function salvaConfig() {
 
   // Salva nello stato
   S.config = { cuc, nome, iban, abi, data, causale: caus, descr: descr || 'Stipendio', formato_xml: formato, indirizzo, localita };
-  avanzaStep();
+  if (S.riusaData) goStep(3); else avanzaStep();
 }
 
 // ══ Tipo distinta: STIP (Stipendi) o BONI (Bonifici Fornitori) ═══════
@@ -214,7 +215,7 @@ async function caricaGruppiStep2() {
         c.closest('label').classList.toggle('checked', checked);
       });
       this.closest('label').classList.toggle('checked', checked);
-      if (S.step === 3 && S.importiMode === 'manual') caricaDipendentiPerImporti();
+      if (S.step === 3 && S.importiMode === 'manual') ricaricaSeVuota();
     });
     grid.appendChild(lblAll);
 
@@ -231,7 +232,7 @@ async function caricaGruppiStep2() {
           cbAll.checked = allChecked;
           document.getElementById('cb-label-all').classList.toggle('checked', allChecked);
         }
-        if (S.step === 3 && S.importiMode === 'manual') caricaDipendentiPerImporti();
+        if (S.step === 3 && S.importiMode === 'manual') ricaricaSeVuota();
       });
       grid.appendChild(lbl);
     });
@@ -304,11 +305,8 @@ function switchTab(t) {
   document.getElementById('tab-manual').style.display = t === 'manual' ? '' : 'none';
   document.getElementById('tab-csv').style.display    = t === 'csv'    ? '' : 'none';
 
-  // Ricarica la tabella dal DB quando si passa alla scheda manuale
-  const dbCount = S.tipoDistinta === 'BONI' ? S.nFornitoriDb : S.nDipendentiDb;
-  if (t === 'manual' && dbCount > 0) {
-    caricaDipendentiPerImporti();
-  }
+  // Ricarica la tabella dal DB quando si passa alla scheda manuale (solo se vuota)
+  if (t === 'manual') ricaricaSeVuota();
 }
 
 // Aggiunge una riga nella tabella importi manuale.
@@ -339,7 +337,21 @@ function aggiungiRiga(matr='', nome='', importo='', fromDb=false, iban='', causa
          style="width:100%;min-width:160px"></td>
     <td><button class="btn-del" onclick="this.closest('tr').remove()" title="Rimuovi">✕</button></td>
   `;
+  tr.addEventListener('focusin',  () => tr.classList.add('row-active'));
+  tr.addEventListener('focusout', () => {
+    setTimeout(() => { if (!tr.contains(document.activeElement)) tr.classList.remove('row-active'); }, 0);
+  });
   tbody.appendChild(tr);
+}
+
+// Ricarica la tabella dal DB solo se non ci sono importi già inseriti.
+// Se ci sono dati, il filtro gruppo verrà applicato alla generazione XML.
+function ricaricaSeVuota() {
+  const hasData = Array.from(document.querySelectorAll('#importi-tbody .importo-inp'))
+    .some(inp => inp.value.trim() !== '');
+  if (!hasData) {
+    caricaDipendentiPerImporti();
+  }
 }
 
 // Carica dal DB i dipendenti dei gruppi selezionati e popola la tabella importi.
@@ -362,7 +374,18 @@ async function caricaDipendentiPerImporti() {
     const r   = await fetch('api.php?action=' + action + qs,
                             { credentials: 'same-origin' });
     const d   = await r.json();
-    const dips = d.dipendenti || [];
+    let dips = d.dipendenti || [];
+
+    // Filtra e ordina secondo la distinta precaricata da storico (♻️ Riusa)
+    let causaliRiusa = {};
+    let isRiusa = false;
+    if (S.riusaData && S.riusaData.matrs && S.riusaData.matrs.length > 0) {
+      isRiusa      = true;
+      causaliRiusa = S.riusaData.causali || {};
+      const matrsOrder = S.riusaData.matrs;
+      dips = matrsOrder.map(m => dips.find(row => row.matr === m)).filter(Boolean);
+      S.riusaData = null;
+    }
 
     tbody.innerHTML = '';
 
@@ -372,7 +395,7 @@ async function caricaDipendentiPerImporti() {
     }
 
     let gruppoCorrente = null;
-    const multiGruppo  = new Set(dips.map(d => d.gruppo)).size > 1;
+    const multiGruppo  = !isRiusa && new Set(dips.map(d => d.gruppo)).size > 1;
 
     dips.forEach(dip => {
       if (multiGruppo && dip.gruppo !== gruppoCorrente) {
@@ -382,7 +405,7 @@ async function caricaDipendentiPerImporti() {
         sep.innerHTML = `<td colspan="${ncols}">📁 ${escH(dip.gruppo || '—')}</td>`;
         tbody.appendChild(sep);
       }
-      aggiungiRiga(dip.matr, dip.ragione_sociale, '', true, dip.iban);
+      aggiungiRiga(dip.matr, dip.ragione_sociale, '', true, dip.iban, causaliRiusa[dip.matr] || '');
     });
 
     const primoImporto = tbody.querySelector('.importo-inp');
@@ -443,21 +466,12 @@ function validaImporti() {
       } else {
         importoInp.classList.remove('importo-err');
       }
-      // Per BONI la causale è obbligatoria per ogni riga
-      if (isBoni && causaleInp) {
-        if (!causaleInp.value.trim()) {
-          causaleInp.classList.add('importo-err');
-          errCount++;
-        } else {
-          causaleInp.classList.remove('importo-err');
-        }
-      }
+      if (causaleInp) causaleInp.classList.remove('importo-err');
     });
 
     if (errCount > 0) {
       const s = errCount === 1 ? 'a' : 'e';
-      const extra = isBoni ? ' o causale' : '';
-      toastIdx(`❌ ${errCount} rig${s} con importo${extra} mancante o zero — completare prima di procedere.`, true);
+      toastIdx(`❌ ${errCount} rig${s} con importo mancante o zero — completare prima di procedere.`, true);
       const first = document.querySelector('#importi-tbody .importo-err');
       if (first) first.closest('tr').scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -493,6 +507,8 @@ function aggiornaRiepilogo() {
   document.getElementById('sum-data').textContent    = S.config.data || '—';
   document.getElementById('sum-causale').textContent =
     S.config.causale === 'SALA' ? 'SALA — Stipendi' : 'SUPP — Bonifici';
+  const _sumDescr = document.getElementById('sum-descr');
+  if (_sumDescr) _sumDescr.textContent = S.config.descr || '—';
   document.getElementById('sum-n-label').textContent =
     isBoni ? 'Fornitori da pagare' : 'Dipendenti da pagare';
 
@@ -1172,5 +1188,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Carica i profili aziendali (Step 1) e i gruppi (Step 2)
   caricaProfili();
   caricaGruppiStep2();
+  // Controlla se c'è una distinta precaricata da storico (♻️ Riusa)
+  const riusaRaw = sessionStorage.getItem('riusa_distinta');
+  if (riusaRaw) {
+    try {
+      S.riusaData = JSON.parse(riusaRaw);
+      sessionStorage.removeItem('riusa_distinta');
+      setTipoDistinta(S.riusaData.tipo);
+      setTimeout(() => toastIdx('♻️ Distinta precaricata: completa i parametri aziendali e procedi allo Step 3.'), 500);
+    } catch(e) {
+      sessionStorage.removeItem('riusa_distinta');
+    }
+  }
 });
 </script>

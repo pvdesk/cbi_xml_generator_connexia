@@ -624,4 +624,6 @@ function migraStoricoImporti(PDO $pdo): void
         PRIMARY KEY (`id`),
         KEY `idx_distinta` (`distinta_id`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    try { $pdo->exec("ALTER TABLE storico_distinte ADD COLUMN `descr` VARCHAR(70) NOT NULL DEFAULT '' AFTER `causale`"); } catch (PDOException) {}
 }

@@ -315,6 +315,13 @@ html{font-family:'Open Sans',Arial,sans-serif;background:var(--gray);color:var(-
   transition:all .15s;line-height:1}
 .btn-delete:hover{background:#ffebee;border-color:#c62828}
 
+/* ── TASTO RIUSA ── */
+.btn-riusa{display:inline-flex;align-items:center;gap:3px;padding:5px 10px;
+  border-radius:6px;font-family:inherit;font-size:11px;font-weight:600;
+  cursor:pointer;border:1px solid #a5d6a7;background:#fff;color:var(--green);
+  transition:all .15s;line-height:1}
+.btn-riusa:hover{background:var(--green3);border-color:var(--green)}
+
 /* ── MODALE CONFERMA ELIMINAZIONE ── */
 .del-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);
   z-index:1000;align-items:center;justify-content:center}
@@ -489,7 +496,10 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
           <?php else: ?>
           <span class="badge badge-stip">👥 Stipendi</span>
           <?php endif; ?>
-          <div class="distinta-meta" style="margin-top:4px"><?= h($d['causale']) ?></div>
+          <div class="distinta-meta" style="margin-top:4px">
+            <?= h($d['causale']) ?>
+            <?php if (!empty($d['descr'])): ?> — <?= h($d['descr']) ?><?php endif; ?>
+          </div>
         </div>
         <div class="distinta-az"><?= h($d['ragione_sociale_az']) ?></div>
         <div class="distinta-stats">
@@ -512,6 +522,22 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
            class="btn-export btn-pdf btn-export-sm" title="Scarica PDF">
           📄 PDF
         </a>
+        <?php if (!empty($righe)):
+          $causaliMap = [];
+          foreach ($righe as $r) { $causaliMap[$r['matr']] = $r['causale'] ?? ''; }
+          $riusaJson = htmlspecialchars(json_encode([
+            'tipo'    => $d['tipo'],
+            'matrs'   => array_column($righe, 'matr'),
+            'causali' => $causaliMap,
+          ]), ENT_QUOTES, 'UTF-8');
+        ?>
+        <button class="btn-riusa"
+                data-riusa="<?= $riusaJson ?>"
+                onclick="riusaDistinta(this.dataset.riusa)"
+                title="Riusa in Step 3 con importi a 0">
+          ♻️ Riusa
+        </button>
+        <?php endif; ?>
         <button class="btn-delete"
                 onclick="apriModaleElimina(<?= $did ?>,
                   '<?= addslashes(meseItaliano($d['mese'])) ?>',
@@ -530,6 +556,9 @@ footer{text-align:center;padding:24px 20px;font-size:11px;color:#aaa;border-top:
           <span>Operatore: <strong><?= h($d['user_email']) ?></strong></span>
           <span>Data esecuzione: <strong><?= h($dataFmt) ?></strong></span>
           <span>Tipo: <strong><?= $isBoni ? 'Bonifici Fornitori' : 'Stipendi Dipendenti' ?></strong></span>
+          <?php if (!empty($d['descr'])): ?>
+          <span>Causale: <strong><?= h($d['descr']) ?></strong></span>
+          <?php endif; ?>
           <span>Totale righe: <strong><?= count($righe) ?></strong></span>
         </div>
 
@@ -640,6 +669,17 @@ function toggleDelCheck() {
 function aggiornaBottoneElimina() {
   const checked = document.getElementById('del-check').checked;
   document.getElementById('btn-conferma-del').classList.toggle('active', checked);
+}
+
+function riusaDistinta(dataJson) {
+  let data;
+  try { data = JSON.parse(dataJson); } catch(e) { return; }
+  if (!data.matrs || data.matrs.length === 0) {
+    alert('Questa distinta non ha righe salvate.');
+    return;
+  }
+  sessionStorage.setItem('riusa_distinta', dataJson);
+  window.location.href = 'index.php';
 }
 
 async function confermaElimina() {

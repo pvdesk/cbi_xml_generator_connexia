@@ -286,6 +286,12 @@ table.riep-tbl tfoot tr.riep-total td{
   background:var(--green3);color:var(--green-dark);font-weight:700;
   border-top:2px solid var(--green2);padding:9px 12px;font-size:13px}
 
+/* Riga attiva (focus su un qualsiasi input della riga) */
+table.importi-tbl tr.row-active td{
+  background:#f0f8f0}
+table.importi-tbl tr.row-active input.from-db{
+  background:#c8e6c9}
+
 /* Evidenziazione errore importo mancante */
 table.importi-tbl input.importo-err{
   background:#ffebee !important;

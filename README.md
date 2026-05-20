@@ -133,7 +133,9 @@ Prima di generare il primo XML, configura i dati aziendali nel **profilo**.
 | **IBAN Aziendale** | IBAN del conto di addebito | IT60X054281... |
 | **ABI** | Codice ABI banca (5 cifre) | 02008 |
 | **Causale** | SALA = Stipendi, SUPP = Bonifici generici | SALA |
-| **Descrizione** | Testo della causale sul c/c del beneficiario | Stipendio |
+| **Descrizione** | Testo della causale sul c/c del beneficiario (max 70 car.) | Stipendio Maggio |
+| **Indirizzo** | Via/Piazza dell'azienda (opzionale, usato nell'XML) | Via Roma, 1 |
+| **Località** | Città dell'azienda (opzionale, usato nell'XML) | Milano |
 | **Formato XML** | 00.04.01 (default) o 00.04.00 (legacy) | 00.04.01 |
 
 > Il **CUC** e l'**ABI** vengono forniti dalla banca quando si attiva il servizio CBI.
@@ -202,11 +204,11 @@ Il wizard mostra il conteggio della tabella corretta (dipendenti o fornitori) e 
 | IBAN | Precompilato dal DB (readonly) |
 | IMPORTO | Importo del bonifico in EUR |
 
-**Modalità BONI** — stesse colonne + **CAUSALE** (obbligatoria per ogni riga):
+**Modalità BONI** — stesse colonne + **CAUSALE** (facoltativa per riga):
 
 | Campo | Note |
 | --- | --- |
-| CAUSALE | Testo libero visibile sul c/c del fornitore (max 140 car.) |
+| CAUSALE | Testo libero visibile sul c/c del fornitore (max 140 car.). Se lasciata vuota, nell'XML viene usata automaticamente la **Descrizione** impostata nello Step 1 seguita dal mese di competenza. |
 
 **Formato CSV — STIP:**
 
@@ -226,11 +228,18 @@ F002,SERVIZI SNC,850.50,Fattura n. 124/2026
 
 *(Il separatore può essere `,`, `;` o tab — rilevato automaticamente)*
 
+### Step 3 — Importi (evidenziazione riga attiva)
+
+Mentre compili gli importi nella tabella, la **riga su cui stai lavorando viene evidenziata** in verde chiaro non appena sposti il cursore su uno dei suoi campi (matricola, importo, causale). L'evidenziazione si rimuove automaticamente quando esci dalla riga.
+
 ### Step 4 — Genera XML
 
 Controlla il riepilogo (inclusa la colonna CAUSALE per BONI) e clicca **"Prosegui alla Creazione XML"**. Il file viene scaricato automaticamente.
 
 Le transazioni sono ordinate per **numero di matricola** (numericamente: 1, 2, …, 9, 10 — non 1, 10, 2). Ogni distinta generata viene salvata automaticamente nello [Storico Pagamenti](#10-storico-pagamenti--payment-history).
+
+**Nome file scaricato:** `xml_{Descrizione}_{data-esecuzione}.xml`  
+Esempio: `xml_Stipendio_Maggio_2026-05-28.xml`
 
 #### Modalità ZIP (solo STIP con gruppi)
 
@@ -266,7 +275,7 @@ A: Verifica che il CUC sia esattamente quello fornito dalla banca (case-sensitiv
 A: No. STIP e BONI sono distinte separate. Genera un XML per i dipendenti e uno separato per i fornitori.
 
 **Q: La causale BONI è obbligatoria per ogni riga?**  
-A: Sì. In modalità BONI il wizard blocca la navigazione se una riga ha la causale vuota.
+A: No, è facoltativa per riga. Se lasciata vuota, nell'XML viene automaticamente usata la **Descrizione** impostata nello Step 1 (campo "Causale Beneficiari") seguita dal mese di competenza. Puoi compilare la causale solo per le righe che richiedono un testo specifico (es. numero fattura).
 
 **Q: Come aggiungo un nuovo utente?**  
 A: Usa la pagina **Gestione Utenti** (`utenti.php`), accessibile solo con ruolo `admin`. Inserisci email e nome, il sistema genera una password casuale e la invia per email all'utente. In alternativa, direttamente nel database:
@@ -308,8 +317,9 @@ Ogni distinta generata viene salvata automaticamente dopo la generazione XML riu
 
 - Consultare tutte le distinte passate con i relativi importi per beneficiario
 - Filtrare per **mese**, **tipo** (Stipendi / Bonifici) e **azienda**
-- Espandere ogni distinta per vedere il dettaglio delle singole righe
+- Espandere ogni distinta per vedere il dettaglio delle singole righe (inclusa la colonna CAUSALE per le distinte BONI)
 - Scaricare la singola distinta in **Excel (.xlsx)** o **PDF** con i pulsanti 📊 / 📄 su ogni card
+- **Riutilizzare una distinta passata** con il pulsante **♻️ Riusa**: precompila automaticamente l'anagrafica e le causali del wizard con i dati della distinta storica, risparmiando la ridigitazione per pagamenti ricorrenti
 
 ### Filtri disponibili
 
@@ -329,8 +339,8 @@ I record nel file esportato sono **ordinati per numero di matricola** (ordinamen
 
 | Tabella | Contenuto |
 | --- | --- |
-| `storico_distinte` | Una riga per distinta: tipo, azienda, mese, totale, data |
-| `storico_righe` | Una riga per beneficiario: matr, nome, importo, causale |
+| `storico_distinte` | Una riga per distinta: tipo, azienda, mese, totale, data, causale SEPA, descr |
+| `storico_righe` | Una riga per beneficiario: matr, nome, importo, causale riga |
 
 Le tabelle vengono create automaticamente al primo accesso (migrazione idempotente).
 

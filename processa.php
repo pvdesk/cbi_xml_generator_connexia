@@ -124,8 +124,8 @@ function salvaStorico(PDO $pdo, string $csvTmp, array $xmlConfig, string $tipo):
 
         $stmt = $pdo->prepare(
             "INSERT INTO storico_distinte
-             (tipo, ragione_sociale_az, data_esecuzione, mese, n_transazioni, totale, causale, user_id, user_email)
-             VALUES (:tipo,:az,:data,:mese,:ntx,:tot,:causale,:uid,:email)"
+             (tipo, ragione_sociale_az, data_esecuzione, mese, n_transazioni, totale, causale, descr, user_id, user_email)
+             VALUES (:tipo,:az,:data,:mese,:ntx,:tot,:causale,:descr,:uid,:email)"
         );
         $stmt->execute([
             ':tipo'    => $tipo,
@@ -135,6 +135,7 @@ function salvaStorico(PDO $pdo, string $csvTmp, array $xmlConfig, string $tipo):
             ':ntx'     => $nTx,
             ':tot'     => round($tot, 2),
             ':causale' => $xmlConfig['causale'],
+            ':descr'   => substr($xmlConfig['descr'] ?? '', 0, 70),
             ':uid'     => $_SESSION['user_id']    ?? 0,
             ':email'   => $_SESSION['user_email'] ?? '',
         ]);
@@ -354,6 +355,10 @@ if ($modalita === 'multiplo') {
 //  6a. MODALITÀ ZIP — un XML per gruppo, tutti compressi in un archivio .zip
 //  6a. ZIP MODE    — one XML per group, all compressed into a .zip archive
 // ══════════════════════════════════════════════════════════════════════════════
+// Sanitizza la descrizione per il nome file
+$safeDescr = preg_replace('/[^A-Za-z0-9_\-]/', '_', str_replace(' ', '_', $config['descr'] ?? ''));
+$safeDescr = trim($safeDescr, '_') ?: 'xml';
+
 if ($doZip) {
     if (!class_exists('ZipArchive')) {
         @unlink($csvTmp);
@@ -398,7 +403,7 @@ if ($doZip) {
             $xmlCnt = file_get_contents($tmpXml);
             @unlink($tmpXml);  // Elimina subito il file tmp / Delete temp file immediately
             if ($xmlCnt !== false) {
-                $xmlName = 'SEPA_CBI_' . $safeG . '_' . $mese . '_' . strtoupper($config['causale']) . '.xml';
+                $xmlName = 'xml_' . $safeDescr . '_' . $safeG . '_' . $config['data'] . '.xml';
                 $zip->addFromString($xmlName, $xmlCnt);
             }
         } catch (Throwable $e) {
@@ -434,7 +439,7 @@ if ($doZip) {
     $zipContent = file_get_contents($zipOutput);
     @unlink($zipOutput);
 
-    $fileName = 'SEPA_CBI_' . $mese . '_' . strtoupper($config['causale']) . '_MULTI.zip';
+    $fileName = 'xml_' . $safeDescr . '_' . $config['data'] . '_MULTI.zip';
 
     // ── 8. Header HTTP + streaming ZIP al browser ─────────────────────────────
     // HTTP headers + stream ZIP to browser
@@ -517,8 +522,8 @@ if (preg_match('/<CtrlSum>([\d.]+)<\/CtrlSum>/', $xmlContent, $m)) {
     $tot = number_format((float)$m[1], 2, ',', '.');
 }
 
-// Nome file: SEPA_CBI_YYYYMM_CAUSALE.xml
-$fileName = 'SEPA_CBI_' . $mese . '_' . strtoupper($config['causale']) . '.xml';
+// Nome file: xml_Causale_DataEsecuzione.xml
+$fileName = 'xml_' . $safeDescr . '_' . $config['data'] . '.xml';
 
 // ── 8. Header HTTP + streaming XML al browser ─────────────────────────────────
 // HTTP headers + stream XML to browser
