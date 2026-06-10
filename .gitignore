@@ -30,3 +30,8 @@ MANUALE_TECNICO.md
 MANUALE.md
 PROVA XML UNICREDIT.xml
 File xml unicredit old.xml
+
+# ── Cartella storage (SaaS tokens) ──
+storage/*
+!storage/.gitkeep
+

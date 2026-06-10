@@ -33,21 +33,26 @@ $userEmail = $_SESSION['user_email'] ?? 'Utente';
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <?= csrfMeta() ?>
-<title>SEPA CBI Generator — INTHEGRA</title>
+<title>SEPA CBI Generator — Connexia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <?php require_once __DIR__ . '/inc/index_style.php'; ?>
 </head>
 <body>
+
+<?php
+$assetPath = str_contains($_SERVER['SCRIPT_NAME'], '/public/') ? '../' : '';
+?>
 
 <div class="green-bar"></div>
 
 <!-- ── TOPBAR ────────────────────────────────────────────────────── -->
 <div class="topbar">
-  <img src="https://www.inthegra.it/wp-content/uploads/2024/04/LOGO-INTHEGRA-2-1024x405.jpg"
-       alt="INTHEGRA"
+  <img src="<?= $assetPath ?>assets/images/logo_connexia.png"
+       alt="Connexia"
        onerror="this.style.display='none';document.getElementById('logo-txt').style.display='block'">
-  <div id="logo-txt" class="topbar-logo-txt">INTHEGRA</div>
+  <div id="logo-txt" class="topbar-logo-txt">CONNEXIA</div>
   <div class="topbar-divider"></div>
   <span class="topbar-title">SEPA CBI Generator</span>
   <nav class="topbar-nav">
@@ -100,7 +105,7 @@ $userEmail = $_SESSION['user_email'] ?? 'Utente';
 
 <footer>
   <span>SEPA CBI Generator · CBIPaymentRequest 00.04.01</span>
-  <span>INTHEGRA — Elaborazione dati su server locale · Nessun dato trasmesso a terzi</span>
+  <span>Connexia — Elaborazione dati su server locale · Nessun dato trasmesso a terzi</span>
 </footer>
 
 <?php require_once __DIR__ . '/inc/modals.php'; ?>

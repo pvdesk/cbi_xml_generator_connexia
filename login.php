@@ -72,22 +72,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Accesso — SEPA CBI Generator · INTHEGRA</title>
+<title>Accesso — SEPA CBI Generator · Connexia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* ── RESET ──────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --green:      #2e7b32;
-  --green2:     #43a047;
-  --green3:     #e8f5e9;
-  --green-dark: #1b5e20;
-  --gray-bg:    #f0f2f5;
-  --border:     #d0d7de;
-  --text:       #1a1a2e;
-  --text2:      #5f6368;
+  --green:      #FF6B35;   /* Arancione primario Connexia */
+  --green2:     #FF8C61;   /* Arancione chiaro */
+  --green3:     #fff8f5;   /* Sfondo arancione chiarissimo */
+  --green-dark: #E55A28;   /* Arancione scuro */
+  --gray-bg:    #f8fafc;
+  --border:     #e2e8f0;
+  --text:       #1e293b;
+  --text2:      #64748b;
   --white:      #ffffff;
   --red:        #c62828;
   --shadow:     0 4px 24px rgba(0,0,0,.10);
@@ -95,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 html, body {
   height: 100%;
-  font-family: 'Open Sans', Arial, sans-serif;
+  font-family: 'Poppins', sans-serif;
   background: var(--gray-bg);
   color: var(--text);
 }
@@ -237,12 +238,15 @@ input:focus {
 
 <div class="login-card">
   <div class="green-bar"></div>
+  <?php
+  $assetPath = str_contains($_SERVER['SCRIPT_NAME'], '/public/') ? '../' : '';
+  ?>
   <div class="card-header">
     <img
-      src="https://www.inthegra.it/wp-content/uploads/2024/04/LOGO-INTHEGRA-2-1024x405.jpg"
-      alt="INTHEGRA"
+      src="<?= $assetPath ?>assets/images/logo_connexia.png"
+      alt="Connexia"
       onerror="this.style.display='none';document.getElementById('logo-text').style.display='block'">
-    <div id="logo-text" style="display:none;font-size:24px;font-weight:700;color:var(--green);letter-spacing:.1em;margin-bottom:16px;">INTHEGRA</div>
+    <div id="logo-text" style="display:none;font-size:24px;font-weight:700;color:var(--green);letter-spacing:.1em;margin-bottom:16px;">CONNEXIA</div>
     <h1>SEPA CBI Generator</h1>
     <p>Gestione Bonifici &amp; Stipendi — Accesso Riservato</p>
   </div>
@@ -290,7 +294,7 @@ input:focus {
 
 <div class="login-footer">
   SEPA CBI Generator · CBIPaymentRequest 00.04.01<br>
-  © INTHEGRA — Accesso consentito solo al personale autorizzato
+  © Connexia — Accesso consentito solo al personale autorizzato
 </div>
 
 <script>

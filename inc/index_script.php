@@ -328,8 +328,8 @@ function aggiungiRiga(matr='', nome='', importo='', fromDb=false, iban='', causa
     <td><input type="text" class="matr-inp${roCls}" value="${escH(matr)}" placeholder="1"
          style="width:60px"${roAttr}></td>
     <td><input type="text" class="nome-inp${roCls}" value="${escH(nome)}" placeholder="${nomePh}"${roAttr}></td>
-    <td><input type="text" class="iban-inp from-db" value="${escH(iban)}" placeholder="IT…"
-         readonly style="font-family:var(--mono);font-size:11px;width:100%"></td>
+    <td><input type="text" class="iban-inp${roCls}" value="${escH(iban)}" placeholder="IT…"
+         ${roAttr} style="font-family:var(--mono);font-size:11px;width:100%"></td>
     <td><input type="text" class="importo-inp" value="${escH(importo)}" placeholder="0.00"
          style="text-align:right"></td>
     <td class="td-causale" style="${causaleVis}"><input type="text" class="causale-inp"
@@ -455,23 +455,44 @@ function validaImporti() {
     document.querySelectorAll('#importi-tbody tr').forEach(tr => {
       if (tr.classList.contains('tbl-group-sep')) return;
       const matrInp    = tr.querySelector('.matr-inp');
+      const nomeInp    = tr.querySelector('.nome-inp');
+      const ibanInp    = tr.querySelector('.iban-inp');
       const importoInp = tr.querySelector('.importo-inp');
       const causaleInp = tr.querySelector('.causale-inp');
       if (!matrInp || !importoInp) return;
       if (!matrInp.value.trim()) return; // riga vuota: ignorata
+
+      // Reset styles
+      importoInp.classList.remove('importo-err');
+      if (nomeInp) nomeInp.classList.remove('importo-err');
+      if (ibanInp) ibanInp.classList.remove('importo-err');
+      if (causaleInp) causaleInp.classList.remove('importo-err');
+
       const v = parseFloat((importoInp.value || '').replace(',', '.'));
       if (isNaN(v) || v <= 0) {
         importoInp.classList.add('importo-err');
         errCount++;
-      } else {
-        importoInp.classList.remove('importo-err');
       }
-      if (causaleInp) causaleInp.classList.remove('importo-err');
+
+      // Se è una riga inserita manualmente (non precaricata dal DB)
+      const isFromDb = matrInp.classList.contains('from-db');
+      if (!isFromDb) {
+        const nomeVal = (nomeInp?.value || '').trim();
+        const ibanVal = (ibanInp?.value || '').replace(/\s/g,'').toUpperCase();
+        
+        if (!nomeVal) {
+          nomeInp.classList.add('importo-err');
+          errCount++;
+        }
+        if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/.test(ibanVal)) {
+          ibanInp.classList.add('importo-err');
+          errCount++;
+        }
+      }
     });
 
     if (errCount > 0) {
-      const s = errCount === 1 ? 'a' : 'e';
-      toastIdx(`❌ ${errCount} rig${s} con importo mancante o zero — completare prima di procedere.`, true);
+      toastIdx(`❌ Rilevati campi mancanti o non validi — completare prima di procedere.`, true);
       const first = document.querySelector('#importi-tbody .importo-err');
       if (first) first.closest('tr').scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -646,14 +667,15 @@ function generaXml() {
   if (S.importiMode === 'csv' && S.csvFile) {
     fd.append('csv', S.csvFile);
   } else {
-    let csvText = isBoni ? 'MATR,RAGIONE_SOCIALE,IMPORTO,CAUSALE\n' : 'MATR,RAGIONE_SOCIALE,IMPORTO\n';
+    let csvText = isBoni ? 'MATR,RAGIONE_SOCIALE,IBAN,IMPORTO,CAUSALE\n' : 'MATR,RAGIONE_SOCIALE,IBAN,IMPORTO\n';
     S.rows.forEach(r => {
       const nome = '"' + (r.nome || '').replace(/"/g, '""') + '"';
+      const iban = r.iban || '';
       if (isBoni) {
         const caus = '"' + (r.causale || '').replace(/"/g, '""') + '"';
-        csvText += `${r.matr},${nome},${r.importo.toFixed(2)},${caus}\n`;
+        csvText += `${r.matr},${nome},${iban},${r.importo.toFixed(2)},${caus}\n`;
       } else {
-        csvText += `${r.matr},${nome},${r.importo.toFixed(2)}\n`;
+        csvText += `${r.matr},${nome},${iban},${r.importo.toFixed(2)}\n`;
       }
     });
     fd.append('csv', new Blob([csvText], { type: 'text/csv' }), 'importi.csv');
@@ -734,7 +756,10 @@ function mostraSuccesso(blob, fn, nTx, tot, isZip = false) {
           ${titoloBtn}
         </button>
       </a>
-      <div style="margin-top:16px">
+      <div style="margin-top:16px; display:flex; gap:12px; justify-content:center;">
+        <button class="btn btn-ghost" onclick="modificaImportiCorrenti()">
+          ✏️ Modifica importi
+        </button>
         <button class="btn btn-ghost" onclick="nuovaDistinta()">
           + Nuova distinta
         </button>
@@ -756,6 +781,16 @@ function mostraErrore(msg) {
     </div>`;
   area.style.display = 'block';
   document.getElementById('genera-row').style.display = '';
+}
+
+// Nasconde l'area di successo/errore e torna allo Step 3 per consentire modifiche agli importi inseriti.
+function modificaImportiCorrenti() {
+  document.getElementById('result-area').style.display          = 'none';
+  document.getElementById('genera-row').style.display           = 'none';
+  document.getElementById('riep-importi-section').style.display = '';
+  document.getElementById('btn-row-riep').style.display         = '';
+  document.getElementById('btn-genera').disabled                = false;
+  goStep(3);
 }
 
 // Azzera lo stato per iniziare una nuova distinta: torna allo Step 2,

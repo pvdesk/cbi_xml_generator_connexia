@@ -124,19 +124,20 @@ $hasFiltri = $filtroEmail || $filtroAzione || $filtroDal || $filtroAl;
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <?= csrfMeta() ?>
-<title>Log Attività — SEPA CBI · INTHEGRA</title>
+<title>Log Attività — SEPA CBI · Connexia</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 :root{
-  --green:#2e7b32;--green2:#43a047;--green3:#e8f5e9;--green-dark:#1b5e20;
-  --red:#c62828;--amber:#e65100;--navy:#1a2332;
-  --gray:#f0f2f5;--border:#dde3ea;--white:#fff;
+  --green:#FF6B35;--green2:#FF8C61;--green3:#fff8f5;--green-dark:#E55A28;
+  --red:#c62828;--amber:#e65100;--navy:#004E89;
+  --gray:#f8fafc;--border:#e2e8f0;--white:#fff;
   --shadow:0 2px 12px rgba(0,0,0,.08);
   --mono:'IBM Plex Mono',monospace;
 }
-html{font-family:'Open Sans',Arial,sans-serif;background:var(--gray);color:var(--navy);font-size:14px}
+html{font-family:'Poppins',sans-serif;background:var(--gray);color:var(--navy);font-size:14px}
 
 .green-bar{height:3px;background:linear-gradient(90deg,var(--green-dark),var(--green2))}
 
@@ -245,15 +246,19 @@ footer{text-align:center;padding:20px;font-size:11px;color:#aaa;
 </style>
 </head>
 <body>
+<?php
+$assetPath = str_contains($_SERVER['SCRIPT_NAME'], '/public/') ? '../' : '';
+?>
+
 
 <div class="green-bar"></div>
 
 <!-- ── TOPBAR ── -->
 <div class="topbar">
-  <img src="https://www.inthegra.it/wp-content/uploads/2024/04/LOGO-INTHEGRA-2-1024x405.jpg"
-       alt="INTHEGRA"
+  <img src="<?= $assetPath ?>assets/images/logo_connexia.png"
+       alt="Connexia"
        onerror="this.style.display='none';document.getElementById('logo-txt').style.display='block'">
-  <div id="logo-txt" class="topbar-logo-txt">INTHEGRA</div>
+  <div id="logo-txt" class="topbar-logo-txt">CONNEXIA</div>
   <div class="topbar-divider"></div>
   <span class="topbar-title">SEPA CBI Generator</span>
   <nav class="topbar-nav">
@@ -436,7 +441,7 @@ footer{text-align:center;padding:20px;font-size:11px;color:#aaa;
 
 <footer>
   <span>SEPA CBI Generator · CBIPaymentRequest 00.04.01</span>
-  <span> · INTHEGRA — Nessun dato trasmesso a terzi</span>
+  <span>Connexia — Elaborazione dati su server locale · Nessun dato trasmesso a terzi</span>
 </footer>
 
 </body>

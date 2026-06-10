@@ -5,19 +5,19 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
 :root{
-  /* Palette INTHEGRA — verde istituzionale */
-  --green:      #2e7b32;
-  --green2:     #43a047;
-  --green3:     #e8f5e9;
-  --green-dark: #1b5e20;
-  --gold:       #c9a84c;
-  --gold2:      #e8c96b;
+  /* Palette Connexia — redesign premium */
+  --green:      #FF6B35;   /* Arancione primario */
+  --green2:     #FF8C61;   /* Arancione chiaro */
+  --green3:     #fff8f5;   /* Sfondo arancione chiarissimo */
+  --green-dark: #E55A28;   /* Arancione scuro */
+  --gold:       #004E89;   /* Blu Connexia */
+  --gold2:      #3b82f6;   /* Blu chiaro */
   /* Neutri */
-  --navy:       #1a2332;
-  --gray-bg:    #f0f2f5;
-  --border:     #dde3ea;
-  --muted:      #6b7280;
-  --text:       #1a2332;
+  --navy:       #004E89;   /* Blu secondario */
+  --gray-bg:    #f8fafc;
+  --border:     #e2e8f0;
+  --muted:      #64748b;
+  --text:       #1e293b;
   --white:      #ffffff;
   /* Feedback */
   --red:        #c62828;
@@ -25,7 +25,7 @@
   /* Misc */
   --shadow:     0 2px 12px rgba(0,0,0,.08);
   --mono:       'IBM Plex Mono', monospace;
-  --sans:       'Open Sans', Arial, sans-serif;
+  --sans:       'Poppins', sans-serif;
 }
 
 html{font-family:var(--sans);background:var(--gray-bg);color:var(--text);min-height:100vh}

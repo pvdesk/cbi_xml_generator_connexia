@@ -305,6 +305,7 @@ class LetturaCsv
 
         $colMatr    = array_search('MATR',            $header, true);
         $colNome    = array_search('RAGIONE_SOCIALE',  $header, true);
+        $colIban    = array_search('IBAN',             $header, true);
         $colImporto = array_search('IMPORTO',          $header, true);
         $colCausale = array_search('CAUSALE',          $header, true);
 
@@ -332,6 +333,7 @@ class LetturaCsv
 
             $matr    = trim($cols[$colMatr]    ?? '');
             $nome    = ($colNome !== false) ? trim($cols[$colNome] ?? '') : '';
+            $iban    = ($colIban !== false) ? trim($cols[$colIban] ?? '') : '';
             $impRaw  = trim($cols[$colImporto] ?? '');
             $importo = self::parseImporto($impRaw);
 
@@ -347,6 +349,7 @@ class LetturaCsv
             $risultato[$matr] = [
                 'matr'            => $matr,
                 'ragione_sociale' => $nome,
+                'iban'            => $iban,
                 'importo'         => $importo,
                 'causale'         => ($colCausale !== false) ? trim($cols[$colCausale] ?? '') : '',
             ];
@@ -721,13 +724,9 @@ class SepaXmlGenerator
         $local = trim($this->cfg['localita']  ?? '');
         if (in_array($this->cfg['abi_az'], $banchePstlAdr, true) && ($indir !== '' || $local !== '')) {
             $pstlAdr = $this->ap($dom, $dbtr, 'PstlAdr');
-            if ($indir !== '') {
-                $this->tx($dom, $pstlAdr, 'StrtNm', $this->sepaStr($indir, 70));
-            }
-            if ($local !== '') {
-                $this->tx($dom, $pstlAdr, 'TwnNm', $this->sepaStr($local, 35));
-            }
             $this->tx($dom, $pstlAdr, 'Ctry', 'IT');
+            if ($indir !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($indir, 70));
+            if ($local !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($local, 70));
         }
 
         // DbtrAcct — Conto del debitore (IBAN aziendale)
@@ -792,7 +791,17 @@ class SepaXmlGenerator
                 trim($dip['ragione_sociale'] ?? '') ?: ($dip['nome'] ?? ''),
                 70
             );
-            $this->tx($dom, $this->ap($dom, $tx, 'Cdtr'), 'Nm', $nomeBenef);
+            $cdtr = $this->ap($dom, $tx, 'Cdtr');
+            $this->tx($dom, $cdtr, 'Nm', $nomeBenef);
+
+            // Per beneficiari esteri (IBAN non IT), molte banche (es. UniCredit) richiedono l'indirizzo del creditore.
+            // Generiamo una struttura PstlAdr di base per passare i controlli formali obbligatori.
+            if (!str_starts_with($dip['iban'], 'IT')) {
+                $pstlAdrCdtr = $this->ap($dom, $cdtr, 'PstlAdr');
+                $countryCode = substr($dip['iban'], 0, 2);
+                $this->tx($dom, $pstlAdrCdtr, 'Ctry', $countryCode);
+                $this->tx($dom, $pstlAdrCdtr, 'AdrLine', 'Estero');
+            }
 
             // CdtrAcct — IBAN del beneficiario / Beneficiary's IBAN
             $this->tx($dom,
@@ -1015,16 +1024,31 @@ class SepaGenerator
         $nonInCsv    = [];  // In anagrafica ma non nel CSV / In registry but not in CSV
 
         foreach ($importi as $matr => $imp) {
-            if (!isset($anagrafica[$matr])) {
-                // Matricola nel CSV senza corrispondenza in anagrafica
-                // Matricola in CSV with no match in registry
-                $nonInAna[] = $matr;
+            if (isset($anagrafica[$matr])) {
+                $ana = $anagrafica[$matr];
+                // In database: usa nome dell'anagrafica e IBAN dell'anagrafica (o CSV se anagrafica vuoto)
+                $nome = $ana['nome'];
+                $iban = $ana['iban'] ?: ($imp['iban'] ?? '');
+            } else {
+                // Non in database: usa dati dal CSV se l'IBAN è presente
+                $nome = $imp['ragione_sociale'];
+                $iban = $imp['iban'] ?? '';
+                if ($iban === '') {
+                    $nonInAna[] = $matr;
+                    continue;
+                }
+            }
+
+            // Normalizza e valida IBAN
+            $valIban = validaIban($iban);
+            if ($valIban === false) {
+                $nonInAna[] = $matr . ' (IBAN non valido: "' . $iban . '")';
                 continue;
             }
-            $ana = $anagrafica[$matr];
+
             $dipendenti[] = [
-                'nome'            => $ana['nome'],
-                'iban'            => $ana['iban'],
+                'nome'            => $nome,
+                'iban'            => $valIban,
                 'ragione_sociale' => $imp['ragione_sociale'],
                 'importo'         => $imp['importo'],
                 'causale_riga'    => $imp['causale'] ?? '',

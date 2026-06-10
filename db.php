@@ -153,6 +153,56 @@ function requireLogin(string $redirect = 'login.php'): void
     }
     // Aggiorna timestamp ultima attività (sliding window) / Update last-activity timestamp
     $_SESSION['last_activity'] = time();
+
+    // --- Controllo Licenza SaaS (Protocollo Connexia) ---
+    try {
+        $pdo = getDb();
+        $stmt = $pdo->query("SELECT stato_abbonamento, data_scadenza_abbonamento FROM impostazioni_azienda WHERE id = 1 LIMIT 1");
+        $licenza = $stmt->fetch();
+        if ($licenza) {
+            $stato = $licenza['stato_abbonamento'] ?? 'attivo';
+            $scadenza = $licenza['data_scadenza_abbonamento'] ?? null;
+            
+            // Se c'è una data di scadenza ed è superata, forza lo stato a 'scaduto'
+            if (!empty($scadenza) && $stato !== 'scaduto' && strtotime($scadenza) < strtotime(date('Y-m-d'))) {
+                $stato = 'scaduto';
+                $pdo->prepare("UPDATE impostazioni_azienda SET stato_abbonamento = 'scaduto' WHERE id = 1")->execute();
+            }
+            
+            if ($stato !== 'attivo') {
+                // Se la richiesta è JSON/API
+                $isJson = false;
+                if (
+                    str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') ||
+                    str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') ||
+                    (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
+                    basename($_SERVER['SCRIPT_NAME']) === 'api.php' ||
+                    basename($_SERVER['SCRIPT_NAME']) === 'api_utenti.php' ||
+                    basename($_SERVER['SCRIPT_NAME']) === 'processa.php'
+                ) {
+                    $isJson = true;
+                }
+                
+                if ($isJson) {
+                    http_response_code(402);
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode([
+                        'ok' => false,
+                        'error' => 'Abbonamento scaduto o sospeso.',
+                        'stato' => $stato,
+                        'scadenza' => $scadenza
+                    ]);
+                    exit;
+                } else {
+                    // Redirect a abbonamento-scaduto.php
+                    header('Location: abbonamento-scaduto.php');
+                    exit;
+                }
+            }
+        }
+    } catch (\Throwable $e) {
+        // Se la tabella non esiste ancora, lascia passare
+    }
 }
 
 

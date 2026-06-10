@@ -86,21 +86,21 @@ if ($format === 'excel') {
 
     // ── Stili ─────────────────────────────────────────────────────────────────
     $stTitle = [
-        'font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => '1B5E20']],
+        'font' => ['bold' => true, 'size' => 13, 'color' => ['rgb' => 'E55A28']],
     ];
     $stMeta = [
         'font' => ['size' => 9, 'color' => ['rgb' => '666666']],
     ];
     $stColHead = [
         'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 10],
-        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '2E7B32']],
+        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FF6B35']],
         'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
     ];
     $stTotal = [
         'font' => ['bold' => true],
-        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E8F5E9']],
+        'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFF8F5']],
         'borders' => ['top' => ['borderStyle' => Border::BORDER_THIN,
-                                'color'       => ['rgb' => '43A047']]],
+                                'color'       => ['rgb' => 'FF8C61']]],
     ];
 
     // ── Intestazione ─────────────────────────────────────────────────────────
@@ -219,20 +219,20 @@ $html = '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 <style>
   body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #1a2332; }
 
-  .header-box { border-bottom: 2.5pt solid #2e7b32; padding-bottom: 8pt; margin-bottom: 10pt;
+  .header-box { border-bottom: 2.5pt solid #FF6B35; padding-bottom: 8pt; margin-bottom: 10pt;
                 display: table; width: 100%; }
   .header-left  { display: table-cell; vertical-align: top; }
   .header-right { display: table-cell; vertical-align: top; text-align: right; }
-  .doc-title    { font-size: 14pt; font-weight: bold; color: #1b5e20; }
+  .doc-title    { font-size: 14pt; font-weight: bold; color: #E55A28; }
   .doc-sub      { font-size: 8pt; color: #888; margin-top: 2pt; }
 
-  .meta-bar { background: #e8f5e9; border: 0.5pt solid #a5d6a7; border-radius: 3pt;
-              padding: 5pt 8pt; font-size: 8pt; color: #2e7b32; margin-bottom: 10pt; }
+  .meta-bar { background: #fff8f5; border: 0.5pt solid #FF8C61; border-radius: 3pt;
+              padding: 5pt 8pt; font-size: 8pt; color: #E55A28; margin-bottom: 10pt; }
   .meta-bar td { padding: 2pt 10pt 2pt 0; vertical-align: top; }
-  .meta-lbl { font-weight: bold; color: #1b5e20; white-space: nowrap; }
+  .meta-lbl { font-weight: bold; color: #E55A28; white-space: nowrap; }
 
   table.righe { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-top: 6pt; }
-  table.righe th { background: #2e7b32; color: #fff; padding: 5pt 6pt; text-align: left;
+  table.righe th { background: #FF6B35; color: #fff; padding: 5pt 6pt; text-align: left;
                    font-size: 8pt; font-weight: bold; }
   table.righe th.num { text-align: right; }
   table.righe td { padding: 4pt 6pt; border-bottom: 0.3pt solid #e0e0e0; vertical-align: middle; }
@@ -241,9 +241,9 @@ $html = '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
   table.righe td.num  { text-align: right; font-weight: bold; width: 80pt; }
   table.righe td.caus { font-size: 7.5pt; color: #555; }
 
-  .tfoot-row td { background: #e8f5e9; font-weight: bold; border-top: 1.5pt solid #43a047;
+  .tfoot-row td { background: #fff8f5; font-weight: bold; border-top: 1.5pt solid #FF6B35;
                   padding: 5pt 6pt; }
-  .tfoot-row td.num { color: #1b5e20; text-align: right; }
+  .tfoot-row td.num { color: #E55A28; text-align: right; }
 
   .footer { border-top: 0.5pt solid #ddd; margin-top: 14pt; padding-top: 5pt;
             font-size: 7pt; color: #aaa; }
@@ -253,10 +253,10 @@ $html = '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 <div class="header-box">
   <div class="header-left">
     <div class="doc-title">Distinta ' . h($tipoLbl) . '</div>
-    <div class="doc-sub">SEPA CBI Generator — INTHEGRA</div>
+    <div class="doc-sub">SEPA CBI Generator — Connexia</div>
   </div>
   <div class="header-right">
-    <div style="font-size:11pt;font-weight:bold;color:#2e7b32">INTHEGRA</div>
+    <div style="font-size:11pt;font-weight:bold;color:#FF6B35">Connexia</div>
     <div class="doc-sub">Generato il ' . date('d/m/Y \a\l\l\e H:i') . '</div>
   </div>
 </div>
@@ -290,7 +290,7 @@ $html = '<!DOCTYPE html><html lang="it"><head><meta charset="utf-8">
 </table>
 
 <div class="footer">
-  SEPA CBI Generator · CBIPaymentRequest 00.04.01 · INTHEGRA — Elaborazione dati su server locale
+  SEPA CBI Generator · CBIPaymentRequest 00.04.01 · Connexia — Elaborazione dati su server locale
 </div>
 
 </body></html>';
@@ -306,7 +306,7 @@ try {
         'default_font'   => 'helvetica',
     ]);
     $mpdf->SetTitle('Distinta ' . $meseLbl . ' — ' . $d['ragione_sociale_az']);
-    $mpdf->SetAuthor('SEPA CBI Generator — INTHEGRA');
+    $mpdf->SetAuthor('SEPA CBI Generator — Connexia');
     $mpdf->WriteHTML($html);
 
     logActivity('export_distinta_pdf',
