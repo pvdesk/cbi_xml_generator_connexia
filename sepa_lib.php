@@ -721,9 +721,13 @@ class SepaXmlGenerator
         $local = trim($this->cfg['localita']  ?? '');
         if (in_array($this->cfg['abi_az'], $banchePstlAdr, true) && ($indir !== '' || $local !== '')) {
             $pstlAdr = $this->ap($dom, $dbtr, 'PstlAdr');
+            if ($indir !== '') {
+                $this->tx($dom, $pstlAdr, 'StrtNm', $this->sepaStr($indir, 70));
+            }
+            if ($local !== '') {
+                $this->tx($dom, $pstlAdr, 'TwnNm', $this->sepaStr($local, 35));
+            }
             $this->tx($dom, $pstlAdr, 'Ctry', 'IT');
-            if ($indir !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($indir, 70));
-            if ($local !== '') $this->tx($dom, $pstlAdr, 'AdrLine', $this->sepaStr($local, 70));
         }
 
         // DbtrAcct — Conto del debitore (IBAN aziendale)
@@ -800,7 +804,7 @@ class SepaXmlGenerator
             $causaleRiga = trim($dip['causale_riga'] ?? '');
             $causaleText = $causaleRiga !== ''
                 ? $this->sepaStr($causaleRiga, 140)
-                : $this->sepaStr($this->cfg['descr'] . ' ' . $mese, 140);
+                : $this->sepaStr($this->cfg['descr'], 140);
             $this->tx($dom, $this->ap($dom, $tx, 'RmtInf'), 'Ustrd', $causaleText);
         }
 
